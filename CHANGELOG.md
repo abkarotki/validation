@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2025-12-22
+### Added
+- Prepare tests for the functionality. See `tests/` directory for details.
+- Implement `StringRegexValidator` for validate strings by regex. See `validation/common.py` file for details.
+- Implement `StringLenValidator` for validate strings. See `validation/common.py` file for details.
+- Implement `NumericValidator` for check numbers ranges. See `validation/common.py` file for details.
+- Implement `ValuesSetValidator` for check that a tested value is in predefined set of values. See `validation/common.py` file for details.
+- Implement `TypesValidator` for checking types of values. See `validation/common.py` file for details.
+- Implement `NullValidator` for implement `Optional` functionality. See `validation/common.py` file for details.
+- Implement validators basic functionality. See `validators/base.py` file for details.
+
 ## [0.1.0] - 2025-12-22
 
 ### Added
