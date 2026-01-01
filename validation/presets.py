@@ -1,17 +1,17 @@
 __all__ = (
     "none_validator",
-    "bool_validator",
-    "int_validator",
-    "float_validator",
-    "decimal_validator",
-    "str_validator",
-    "date_validator",
-    "time_validator",
-    "datetime_validator",
-    "tuple_validator",
-    "list_validator",
-    "set_validator",
-    "dict_validator",
+    "bool_type_validator",
+    "int_type_validator",
+    "float_type_validator",
+    "decimal_type_validator",
+    "str_type_validator",
+    "date_type_validator",
+    "time_type_validator",
+    "datetime_type_validator",
+    "tuple_type_validator",
+    "list_type_validator",
+    "set_type_validator",
+    "dict_type_validator",
 )
 
 import datetime
@@ -26,18 +26,18 @@ if t.TYPE_CHECKING:
 none_validator = NoneValidator()
 none_validator.set_final()
 
-bool_validator = TypesValidator[bool](bool)
+bool_type_validator = TypesValidator[bool](bool)
 
-int_validator = TypesValidator[int](int)
-float_validator = TypesValidator[float](float)
-decimal_validator = TypesValidator[Decimal](Decimal)
-str_validator = TypesValidator[str](str)
+int_type_validator = TypesValidator[int](int)
+float_type_validator = TypesValidator[float](float)
+decimal_type_validator = TypesValidator[Decimal](Decimal)
+str_type_validator = TypesValidator[str](str)
 
-tuple_validator = TypesValidator[tuple](tuple)
-list_validator = TypesValidator[list](list)
-set_validator = TypesValidator[set](set)
-dict_validator = TypesValidator[dict](dict)
+tuple_type_validator = TypesValidator[tuple](tuple)
+list_type_validator = TypesValidator[list](list)
+set_type_validator = TypesValidator[set](set)
+dict_type_validator = TypesValidator[dict](dict)
 
-date_validator = TypesValidator[datetime.date](datetime.date)
-time_validator = TypesValidator[datetime.time](datetime.time)
-datetime_validator = TypesValidator[datetime.datetime](datetime.datetime)
+date_type_validator = TypesValidator[datetime.date](datetime.date)
+time_type_validator = TypesValidator[datetime.time](datetime.time)
+datetime_type_validator = TypesValidator[datetime.datetime](datetime.datetime)

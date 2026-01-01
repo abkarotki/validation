@@ -1,10 +1,13 @@
-__all__ = ("BaseValidator",)
+__all__ = (
+    "BaseValidator",
+    "BaseValueValidator",
+)
 
 import logging
 import pickle
 import typing as t
 
-from .interfaces import ValidatorInterface
+from .interfaces import ValidatorInterface, ValueValidatorInterface
 
 if t.TYPE_CHECKING:
     from interfaces import ValidatorType
@@ -17,73 +20,31 @@ ValidationErrorType = ValueError | AssertionError
 
 class BaseValidator(ValidatorInterface[ValueTypeVar], t.Generic[ValueTypeVar]):
 
-    _conjoined: set["ValidatorType"]
-    _disjoined: set["ValidatorType"]
+    _conjoined: list["ValidatorType"]
+    _disjoined: list["ValidatorType"]
     _is_direct: bool = True
     _is_final: bool = False
 
-    def __new__(cls, *args, **kwargs):
+    def __new__(cls, *args, **kwargs) -> t.Self:
         instance = super().__new__(cls)
-        instance._conjoined = set()
-        instance._disjoined = set()
+        instance._conjoined = list()
+        instance._disjoined = list()
         return instance
 
     def __call__(self, value: ValueTypeVar):
         try:
-            self._do_self_validate(value=value)
+            self._do_validate_conjunctions(value=value)
         except (ValueError, AssertionError) as err:
-            # invalid, no matter to check conjoined
-            if not self._disjoined:
-                raise err
+            self._do_validate_disjunctions(error=err, value=value)
 
-            # try to find the first valid disjoined validator
-            maybe_errors = self._do_disjunctions_validate(value=value)
-            if not maybe_errors:
-                # some of the disjoined validator is valid
-                return
-
-            maybe_errors.insert(0, err)
-            raise ValueError(
-                "All disjunction validators failed", value, *maybe_errors
-            )
-        else:
-            # valid, no matter to check disjoined, just check all conjoined
-            if not self._conjoined:
-                return
-
-            errors = self._do_conjunctions_validate(value=value)
-            if errors:
-                raise ValueError(
-                    "Some of the conjunction validators failed", value, *errors
-                )
-
-    def _do_self_validate(self, value: ValueTypeVar):
-        """Performs own direct or inverse validation"""
-        criteria = self.validate(value=value)
-        if self._is_direct:
-            if not criteria:
-                raise ValueError(self.get_error_message(value=value), value)
-        else:
-            if criteria:
-                raise ValueError(
-                    self.get_inverted_error_message(value=value), value
-                )
-
-    def _do_conjunctions_validate(
-        self, value: ValueTypeVar
-    ) -> list[ValidationErrorType]:
-        errors_acc: list[ValidationErrorType] = []
+    def _do_validate_conjunctions(self, value: ValueTypeVar):
         for validator in self._conjoined:
-            try:
-                validator(value)
-            except (ValueError, AssertionError) as err:
-                errors_acc.append(err)
-        return errors_acc
+            validator(value)
 
-    def _do_disjunctions_validate(
-        self, value: ValueTypeVar
-    ) -> t.Optional[list[ValidationErrorType]]:
-        errors_acc: list[ValidationErrorType] = []
+    def _do_validate_disjunctions(
+        self, error: "ValidationErrorType", value: ValueTypeVar
+    ):
+        errors_acc: list["ValidationErrorType"] = [error]
         for validator in self._disjoined:
             try:
                 validator(value)
@@ -91,7 +52,7 @@ class BaseValidator(ValidatorInterface[ValueTypeVar], t.Generic[ValueTypeVar]):
                 errors_acc.append(err)
             else:
                 return None
-        return errors_acc
+        raise ValueError(*errors_acc)
 
     def __and__(self, other: "ValidatorType") -> t.Self:
         new = self.clone()
@@ -123,13 +84,11 @@ class BaseValidator(ValidatorInterface[ValueTypeVar], t.Generic[ValueTypeVar]):
 
     def conjoin(self, *args: "ValidatorType"):
         self._check_is_final()
-        for other in args:
-            self._conjoined.add(other)
+        self._conjoined.extend(args)
 
     def disjoin(self, *args: "ValidatorType"):
         self._check_is_final()
-        for other in args:
-            self._disjoined.add(other)
+        self._disjoined.extend(args)
 
     def invert(self):
         self._check_is_final()
@@ -142,3 +101,27 @@ class BaseValidator(ValidatorInterface[ValueTypeVar], t.Generic[ValueTypeVar]):
         if self._is_final:
             logger.error("%r is final. modification is forbidden.", self)
             raise RuntimeError("Validator is final and cannot be modified")
+
+
+class BaseValueValidator(
+    ValueValidatorInterface[ValueTypeVar],
+    BaseValidator[ValueTypeVar],
+    t.Generic[ValueTypeVar],
+):
+
+    def __new__(cls, *args, **kwargs) -> t.Self:
+        instance = super().__new__(cls, *args, **kwargs)
+        instance.conjoin(instance._do_validate_self)
+        return instance
+
+    def _do_validate_self(self, value: ValueTypeVar) -> None:
+        """Performs own direct or inverted validation"""
+        criteria = self.validate(value=value)
+        if self._is_direct:
+            if not criteria:
+                raise ValueError(self.get_error_message(value=value), value)
+        else:
+            if criteria:
+                raise ValueError(
+                    self.get_inverted_error_message(value=value), value
+                )
