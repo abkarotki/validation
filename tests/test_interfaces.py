@@ -17,18 +17,6 @@ class InterfacesTestCase(TestCase):
         with self.assertRaises(NotImplementedError):
             self.tst_obj(None)
 
-    def test_validate(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.validate(None)
-
-    def test_get_error_message(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.get_error_message(None)
-
-    def test_inverted_get_error_message(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.get_inverted_error_message(None)
-
     def test_clone(self):
         with self.assertRaises(NotImplementedError):
             self.tst_obj.clone()

@@ -1,5 +1,3 @@
-from validation.interfaces import ValueTypeVarfrom validation.interfaces import ValueTypeVar
-
 # Validation
 
 Provides data validation functionality.
@@ -43,9 +41,9 @@ v2(30)  # ok
 
 Checking strings:
 ```python
-from validation import StringLenValidator, StringRegexValidator
+from validation import SizeRangeValidator, StringRegexValidator
 
-v1 = StringLenValidator(15, min_len=1)
+v1 = SizeRangeValidator(15, min_size=1)
 v2 = StringRegexValidator(r'^[a-z]+$')
 
 v1("1234567890")  # ok
@@ -77,85 +75,176 @@ The package provides several pre-defined types validators:
 from decimal import Decimal
 from datetime import date, datetime, time
 
-from validation import (
-    bool_validator, 
-    int_validator, 
-    float_validator, 
-    decimal_validator, 
-    str_validator, 
-    date_validator, 
-    datetime_validator, 
-    time_validator, 
-    tuple_validator, 
-    list_validator, 
-    set_validator, 
-    dict_validator
+from validation.presets import (
+    bool_type_validator, 
+    int_type_validator, 
+    float_type_validator, 
+    decimal_type_validator, 
+    str_type_validator, 
+    date_type_validator, 
+    datetime_type_validator, 
+    time_type_validator, 
+    tuple_type_validator, 
+    list_type_validator, 
+    set_type_validator, 
+    dict_type_validator
 )
 
-bool_validator(True)  # ok
-int_validator(1)  # ok
-float_validator(1.0)  # ok
-decimal_validator(Decimal("1.0"))  # ok
-str_validator("1")  # ok
-date_validator(date.today())  # ok
-datetime_validator(datetime.now())  # ok
-time_validator(time.min)  # ok
-tuple_validator((True, 12, "hello"))  # ok
-list_validator(["hello", "world"])  # ok
-set_validator({"hello", "world"})  # ok
-dict_validator({"hello": "world"})  # ok
+bool_type_validator(True)  # ok
+int_type_validator(1)  # ok
+float_type_validator(1.0)  # ok
+decimal_type_validator(Decimal("1.0"))  # ok
+str_type_validator("1")  # ok
+date_type_validator(date.today())  # ok
+datetime_type_validator(datetime.now())  # ok
+time_type_validator(time.min)  # ok
+tuple_type_validator((True, 12, "hello"))  # ok
+list_type_validator(["hello", "world"])  # ok
+set_type_validator({"hello", "world"})  # ok
+dict_type_validator({"hello": "world"})  # ok
 ```
+Also, presets contain validators for optional-typed values. All of them have the same name with `opt_` prefix. For example:
+```python
+from validation.presets import (
+    none_validator, 
+    opt_bool_type_validator
+)
+
+none_validator(None)  # ok
+none_validator(1)  # error
+
+opt_bool_type_validator(None)  # ok
+opt_bool_type_validator(True)  # ok
+opt_bool_type_validator(1)  # error
+```
+Opt-validators are disjunction of typed-validators with the `none_validator`.
+
+NB: All validators from presets are immutable! USe `clone()` method for getting copies of them for extending or combining with other validators.
+
+### Structural validators
+The library also provides basic validators for checking different structural objects: tuples, lists of something, sets of something, dicts with different structure and so on.
+Several examples:
+```python
+from validation import TupleValidator, ListValidator, SetValidator, MapValidator, DictValidator, SizeRangeValidator, NumericValidator, StringRegexValidator
+import validation.presets as vp
+
+tuple_validator = TupleValidator(vp.bool_type_validator, vp.int_type_validator, vp.str_type_validator)
+tuple_validator((True, 12, "hello"))  # ok
+tuple_validator((True, "13", 12.0))  # error. incorrect one of items type
+tuple_validator((True, 42))  # error. incorrect size
+tuple_validator("not-a-tuple")  # error. not a tuple
+
+integers_list_validator = ListValidator(item_validator=vp.int_type_validator)  # list of integers of any size
+integers_list_validator([])  # ok
+integers_list_validator([1, 2])  # ok
+integers_list_validator(["hello"])  # error. incorrect item type
+
+sized_integers_list_validator = integers_list_validator.clone() & SizeRangeValidator(min_size=3, max_size=5)
+sized_integers_list_validator([1, 2, 3, 4])  # ok
+sized_integers_list_validator([1, 2])  # error. invalid size
+
+sized_hungred_integers_list_validator = sized_integers_list_validator.clone()
+sized_hungred_integers_list_validator.item_validator &= NumericValidator(min_value=0, is_min_value_included=True, max_value=100, is_max_value_included=True)
+
+sized_hungred_integers_list_validator([1, 2, 3])  # ok
+sized_hungred_integers_list_validator([-5, 10, 50, 123])  # error. invalid items
+
+# something similar is able for `SetValidator` instances.
+
+map_validator = MapValidator(key_validator=vp.str_type_validator, value_validator=vp.float_type_validator)
+map_validator({"zero": 0.0, "pi": 3.14, "exp": 2.71})  # ok
+map_validator({"zero": 0})  # error. invalid some item's value
+map_validator({0: 0.0})  # error. invalid some item's key
+
+_name_surname_validator = StringRegexValidator(r'^[A-Z][a-z]+$')
+person_data_validator = DictValidator(
+    name=vp.str_type_validator.clone() & _name_surname_validator,
+    surname=vp.str_type_validator.clone() & _name_surname_validator,
+    age=vp.int_type_validator.clone() & NumericValidator(min_value=0, max_value=100),
+)
+person_data_validator({"name": "John", "surname": "Smith", "age": 18})  # ok
+person_data_validator({"name": "John", "surname": "Smith", "age": 18, "sex": "male"})  # ok. the system checks only fields from validator's definition.
+person_data_validator({"name": "John", "surname": "Smith"})  # error. age is missing
+person_data_validator({"name": "John", "surname": "smith", "age": 18})  # error. invalid surname
+```
+And so on...
 
 ### Development custom validators
-The package provides a base class for creating custom validators: `BaseValidator`.
-Need to inherit it and implement the following methods:
-- `validate`. should return a boolean, is the value valid or not.
-- `get_error_message`. should return a string which describes the reason of the validation failure.
-- `get_inverted_error_message`. should return a string which describes the reason of the inverted validation failure.
-
+The package provides a base class for creating custom validators: `BaseValueValidator`.
+Need to inherit it and implement the `validate` method. The method should raise `ValueError` if the value is invalid.
+For example:
 ```python
-from validation import BaseValidator
+from validation import BaseValueValidator
 
-class HelloWorldValidator(BaseValidator[str]):
-    def validate(self, value: str) -> bool:
+class HelloWorldValidator(BaseValueValidator):
+    _words = ("hello", "world")
+
+    def validate(self, value: str):
         lowered_value = value.lower()
-        return "hello" in lowered_value and "world" in lowered_value
-
-    def get_error_message(self, value: str) -> str:
-        return "Value does not contain 'hello' and 'world' words"
-
-    def get_inverted_error_message(self, value: str) -> str:
-        return "Value contains 'hello' and 'world' words"
+        for w in self._words:
+            if w not in lowered_value:
+                raise ValueError(
+                    "Value does not contain required words", self, value, self._words
+                )
 
 hw_validator = HelloWorldValidator()
 hw_validator("Hello, the greatest World!")  # ok
 hw_validator("Goodbye, world")  # error
 ```
+NB: The library is basic. It doesn't provide any predefined error classes.
+It just uses `ValueError` for validation failures. 
+So, it will be a good idea to raise `ValueError` exceptions in yours custom validators with the following data:
+```
+raise ValueError(
+    "<message>",
+    <validator>,
+    <invalid_value>,
+    *<additional_data>,...
+)
+```
+Following the rule allows parsing these validation errors in the generic way in the future.
 
 ### Validators combinations
 The package also provides functionality for combining validators into one.
-It's able to build different structures based on AND, OR and NOT clauses.
+It's able to build different structures based on `AND`, `OR` and `NOT` clauses.
+So, it's able to combine already prepared validators using Python's logical operators.
+Also, there are several explicit methods for doing that:
+- `conjoin(*args: "ValidatorType")` for `AND` clause.
+- `disjoin(*args: "ValidatorType")` for `OR` clause.
+- `invert()` for `NOT` clause.
+
+NB: be careful! These methods modify original validators! Use the `clone()` method for avoiding mentioned side effects of modifying original validators.
+
+For instance, we have five any validators. We can combine them in the following ways:
 ```python
-v1 = Validator()
-v2 = Validator()
-v3 = Validator()
+v1 = ValidatorOne()
+v2 = ValidatorTwo()
+v3 = ValidatorThree()
+v4 = ValidatorFour()
+v5 = ValidatorFive()
 
 # combine via methods:
 v = v1.clone()
-v.conjoin(v2)
-v.disjoin(v3.invert())
+v.conjoin(v2, v3.invert())
+v.disjoin(v4, v5.invert())
 # on the same in logic operands notation:
-v = v1 & v2 | ~v3
+v = (v1 & v2 & ~v3) | v4 | ~v5
 ```
-NB: use `clone` method for avoiding side effects of modifying original validators.
 
-Several example:
+Several real examples:
 ```python
-from validation import int_validator, float_validator, decimal_validator, none_validator
+from validation.presets import (
+    int_type_validator, 
+    float_type_validator, 
+    decimal_type_validator, 
+    none_validator,
+)
 from validation import NumericValidator, TypesValidator
 
 opt_number_validator = none_validator.clone()
-opt_number_validator.disjoin(int_validator, float_validator, decimal_validator)
+opt_number_validator.disjoin(
+    int_type_validator, float_type_validator, decimal_type_validator
+)
 # none OR int OR float OR Decimal
 
 opt_number_validator(None)  # ok
@@ -172,20 +261,42 @@ positive_number_validator(-1)  # error
 Also, it's able to join these validators with regular functions for building
  required validation flows. For example:
 ```python
-from validation import StringLenValidator
+from validation import SizeRangeValidator
 
 def is_titled(value: str):
     assert value == value.title(), "Value is not titled"
 
-titled_string_validator = StringLenValidator(20, min_len=1)
+titled_string_validator = SizeRangeValidator(20, min_size=1)
 titled_string_validator.conjoin(is_titled)
 
 titled_string_validator("Adam")  # ok
 titled_string_validator("bob")  # error
 ```
-NB: be careful with validators combinations!
-It can be slower than a special validator based on direct checks in 10 times.
+NB: De careful with validators combinations!
+It can be slower than a special validator based on direct checks in several times.
 Need to make performance testing every combination of validators.
+
+NB #2: These validators do NOT accumulate ALL errors! they stop validation and raise the first error happened.
+
+#### Applying validators
+Validators are applied in the following order:
+1. The system runs ALL conjoined validators. In the same order as they were added.
+2. If the step is completed successfully, the system ignores disjoined validators.
+3. Otherwize a `ValidationError` happens, the system will try to apply disjoined validators. In the same order as they were added. If no registered disjoined validators, the system will raise this caught error.
+4. During running disjoined validators, the system will accumulate all `ValidationError` from all failed checks. It stops on the first successful validation.
+5. In case ALL disjoined validators failed, the system will raise the `ValidationError` wrapper with all accumulated errors.
+
+Internally, every validator is the following structure:
+```python
+[
+    [<own_validate_method>, *<extra conjoined validators>],
+    *<extra disjunction chains>,
+]
+```
+
+#### Best practices
+- Analyze your data variation. Combine validators in the same order as they are expected to be used. It speeds up the validation process.
+- Add lightweight validators before heavy ones. For example, you have to validate lists of dicts. If these lists should be some size, use `SizeRangeValidator(min, max)` before `ListValidator(item_validator=DictValidator(**validators))`.
 
 ## For Developers
 

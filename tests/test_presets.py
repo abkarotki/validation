@@ -3,21 +3,7 @@ import typing as t
 from decimal import Decimal
 from unittest import TestCase
 
-from validation import (
-    bool_validator,
-    date_validator,
-    datetime_validator,
-    decimal_validator,
-    dict_validator,
-    float_validator,
-    int_validator,
-    list_validator,
-    none_validator,
-    set_validator,
-    str_validator,
-    time_validator,
-    tuple_validator,
-)
+import validation.presets as vp
 
 if t.TYPE_CHECKING:
     ...
@@ -25,193 +11,174 @@ if t.TYPE_CHECKING:
 
 class PresetsTestCase(TestCase):
 
-    def test_null_validator(self):
-        none_validator(None)
+    def test_none_validator(self):
+        v = vp.none_validator
+        v(None)
 
-        invalid = 1
         with self.assertRaises(ValueError) as err_cm:
-            none_validator(invalid)
+            vp.none_validator(True)
         err = err_cm.exception
         assert err.args[0] == "Value is not None"
-        assert err.args[1] == invalid
+        assert err.args[1] == v
+        assert err.args[2] is True
 
-        inverted_validator = ~none_validator
+        iv = ~v
+        iv(1)
 
-        inverted_validator(1)
-
-        invalid = None
         with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
+            iv(None)
         err = err_cm.exception
-        assert err.args[0] == "Value is None"
-        assert err.args[1] == invalid
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] is None
 
     def test_bool_validator(self):
-        bool_validator(True)
-        bool_validator(False)
+        v = vp.bool_type_validator
+        v(True)
+        v(False)
 
-        invalid = "not_bool"
-        with self.assertRaises(ValueError) as err_cm:
-            bool_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of bool"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not-bool")
 
-        inverted_validator = ~bool_validator
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        inverted_validator("not_bool")
+        iv = ~v
+        iv("not_bool")
 
-        invalid = True
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of bool"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            iv(True)
 
-    def test_int_validator(self):
-        int_validator(1)
+        iv.invert()
 
-        invalid = "not_int"
-        with self.assertRaises(ValueError) as err_cm:
-            int_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of int"
-        assert err.args[1] == invalid
+    def test_int_type_validator(self):
+        v = vp.int_type_validator
+        v(1)
 
-        inverted_validator = ~int_validator
+        with self.assertRaises(ValueError):
+            v("not-int")
 
-        inverted_validator("not_int")
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = 1
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of int"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv("not_int")
+        with self.assertRaises(ValueError):
+            iv(1)
 
-    def test_float_validator(self):
-        float_validator(1.0)
+        iv.invert()
 
-        invalid = "not_float"
-        with self.assertRaises(ValueError) as err_cm:
-            float_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of float"
-        assert err.args[1] == invalid
+    def test_float_type_validator(self):
+        v = vp.float_type_validator
+        v(1.0)
 
-        inverted_validator = ~float_validator
+        with self.assertRaises(ValueError):
+            v("not-float")
 
-        inverted_validator("not_float")
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = 1.0
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of float"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv("not_float")
 
-    def test_decimal_validator(self):
-        decimal_validator(Decimal("1.0"))
+        with self.assertRaises(ValueError):
+            iv(1.0)
 
-        invalid = "not_decimal"
-        with self.assertRaises(ValueError) as err_cm:
-            decimal_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of Decimal"
-        assert err.args[1] == invalid
+        iv.invert()
 
-        inverted_validator = ~decimal_validator
-        inverted_validator("not_decimal")
+    def test_decimal_type_validator(self):
+        v = vp.decimal_type_validator
+        v(Decimal("1.0"))
 
-        invalid = Decimal("1.0")
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of Decimal"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not-decimal")
 
-    def test_str_validator(self):
-        str_validator("str")
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = 1
-        with self.assertRaises(ValueError) as err_cm:
-            str_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of str"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv("not_decimal")
 
-        inverted_validator = ~str_validator
-        inverted_validator(1)
+        with self.assertRaises(ValueError):
+            iv(Decimal("1.0"))
 
-        invalid = "str"
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of str"
-        assert err.args[1] == invalid
+        iv.invert()
 
-    def test_date_validator(self):
-        date_validator(datetime.date.today())
+    def test_str_type_validator(self):
+        v = vp.str_type_validator
+        v("str")
 
-        invalid = "not_date"
-        with self.assertRaises(ValueError) as err_cm:
-            date_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of date"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v(True)
 
-        inverted_validator = ~date_validator
-        inverted_validator("not_date")
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = datetime.date.today()
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of date"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv(1)
 
-    def test_time_validator(self):
-        time_validator(datetime.time.min)
+        with self.assertRaises(ValueError):
+            iv("str")
 
-        invalid = "not_time"
-        with self.assertRaises(ValueError) as err_cm:
-            time_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of time"
-        assert err.args[1] == invalid
+        iv.invert()
 
-        inverted_validator = ~time_validator
-        inverted_validator("not_time")
+    def test_date_type_validator(self):
+        v = vp.date_type_validator
+        v(datetime.date.today())
 
-        invalid = datetime.time.min
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of time"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not-date")
 
-    def test_datetime_validator(self):
-        datetime_validator(datetime.datetime.now())
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = "not_datetime"
-        with self.assertRaises(ValueError) as err_cm:
-            datetime_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of datetime"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv("not_date")
 
-        inverted_validator = ~datetime_validator
-        inverted_validator("not_datetime")
+        with self.assertRaises(ValueError):
+            iv(datetime.date.today())
 
-        invalid = datetime.datetime.now()
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of datetime"
-        assert err.args[1] == invalid
+        iv.invert()
 
-    def test_tuple_validator(self):
-        tuple_validator(
+    def test_time_type_validator(self):
+        v = vp.time_type_validator
+        v(datetime.time.min)
+
+        with self.assertRaises(ValueError):
+            v("not-time")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_time")
+
+        with self.assertRaises(ValueError):
+            iv(datetime.time.min)
+
+        iv.invert()
+
+    def test_datetime_type_validator(self):
+        v = vp.datetime_type_validator
+        v(datetime.datetime.now())
+
+        with self.assertRaises(ValueError):
+            v("not-datetime")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_datetime")
+
+        with self.assertRaises(ValueError):
+            iv(datetime.datetime.now())
+
+        iv.invert()
+
+    def test_tuple_type_validator(self):
+        v = vp.tuple_type_validator
+        v(
             (
                 True,
                 1,
@@ -219,79 +186,334 @@ class PresetsTestCase(TestCase):
             )
         )
 
-        invalid = "not_tuple"
-        with self.assertRaises(ValueError) as err_cm:
-            tuple_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of tuple"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not-tuple")
 
-        inverted_validator = ~tuple_validator
-        inverted_validator([True, 1, "test"])
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = (True, 1, "test")
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of tuple"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv([True, 1, "test"])
 
-    def test_list_validator(self):
-        list_validator(["test"])
+        with self.assertRaises(ValueError):
+            iv((True, 1, "test"))
 
-        invalid = "not_list"
-        with self.assertRaises(ValueError) as err_cm:
-            list_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of list"
-        assert err.args[1] == invalid
+        iv.invert()
 
-        inverted_validator = ~list_validator
-        inverted_validator(("test",))
+    def test_list_type_validator(self):
+        v = vp.list_type_validator
+        v(["test"])
 
-        invalid = ["test"]
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of list"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not_list")
 
-    def test_set_validator(self):
-        set_validator({"test"})
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = "not_set"
-        with self.assertRaises(ValueError) as err_cm:
-            set_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of set"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv(("test",))
 
-        inverted_validator = ~set_validator
-        inverted_validator(("test",))
+        with self.assertRaises(ValueError):
+            iv(["test"])
 
-        invalid = {"test"}
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of set"
-        assert err.args[1] == invalid
+        iv.invert()
 
-    def test_dict_validator(self):
-        dict_validator({"test": 1})
+    def test_set_type_validator(self):
+        v = vp.set_type_validator
+        v({"test"})
 
-        invalid = "not_dict"
-        with self.assertRaises(ValueError) as err_cm:
-            dict_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of dict"
-        assert err.args[1] == invalid
+        with self.assertRaises(ValueError):
+            v("not_set")
 
-        inverted_validator = ~dict_validator
-        inverted_validator([("test", 1)])
+        with self.assertRaises(RuntimeError):
+            v.invert()
 
-        invalid = {"test": 1}
-        with self.assertRaises(ValueError) as err_cm:
-            inverted_validator(invalid)
-        err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of dict"
-        assert err.args[1] == invalid
+        iv = ~v
+        iv(("test",))
+
+        with self.assertRaises(ValueError):
+            iv({"test"})
+
+        iv.invert()
+
+    def test_dict_type_validator(self):
+        v = vp.dict_type_validator
+        v({"test": 1})
+
+        with self.assertRaises(ValueError):
+            v("not_dict")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv([("test", 1)])
+
+        with self.assertRaises(ValueError):
+            iv({"test": 1})
+
+        iv.invert()
+
+    def test_opt_bool_type_validator(self):
+        v = vp.opt_bool_type_validator
+        v(True)
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-bool")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_bool")
+
+        with self.assertRaises(ValueError):
+            iv(True)
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_int_type_validator(self):
+        v = vp.opt_int_type_validator
+        v(1)
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-int")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_int")
+
+        with self.assertRaises(ValueError):
+            iv(1)
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_float_type_validator(self):
+        v = vp.opt_float_type_validator
+        v(1.0)
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-float")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_float")
+
+        with self.assertRaises(ValueError):
+            iv(1.0)
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_decimal_type_validator(self):
+        v = vp.opt_decimal_type_validator
+        v(Decimal("1.0"))
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-decimal")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_decimal")
+
+        with self.assertRaises(ValueError):
+            iv(Decimal("1.0"))
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_str_type_validator(self):
+        v = vp.opt_str_type_validator
+        v("str")
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v(True)
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv(1)
+
+        with self.assertRaises(ValueError):
+            iv("str")
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_date_type_validator(self):
+        v = vp.opt_date_type_validator
+        v(datetime.date.today())
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-date")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_date")
+
+        with self.assertRaises(ValueError):
+            iv(datetime.date.today())
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_time_type_validator(self):
+        v = vp.opt_time_type_validator
+        v(datetime.time.min)
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-time")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_time")
+
+        with self.assertRaises(ValueError):
+            iv(datetime.time.min)
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_datetime_type_validator(self):
+        v = vp.opt_datetime_type_validator
+        v(datetime.datetime.now())
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-datetime")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv("not_datetime")
+
+        with self.assertRaises(ValueError):
+            iv(datetime.datetime.now())
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_tuple_type_validator(self):
+        v = vp.opt_tuple_type_validator
+        v((True, 1, "test"))
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not-tuple")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv([True, 1, "test"])
+
+        with self.assertRaises(ValueError):
+            iv((True, 1, "test"))
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_list_type_validator(self):
+        v = vp.opt_list_type_validator
+        v(["test"])
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not_list")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv(("test",))
+
+        with self.assertRaises(ValueError):
+            iv(["test"])
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_set_type_validator(self):
+        v = vp.opt_set_type_validator
+        v({"test"})
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not_set")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv(("test",))
+
+        with self.assertRaises(ValueError):
+            iv({"test"})
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()
+
+    def test_opt_dict_type_validator(self):
+        v = vp.opt_dict_type_validator
+        v({"test": 1})
+        v(None)
+
+        with self.assertRaises(ValueError):
+            v("not_dict")
+
+        with self.assertRaises(RuntimeError):
+            v.invert()
+
+        iv = ~v
+        iv([("test", 1)])
+
+        with self.assertRaises(ValueError):
+            iv({"test": 1})
+
+        with self.assertRaises(ValueError):
+            iv(None)
+
+        iv.invert()

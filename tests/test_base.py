@@ -1,33 +1,19 @@
 import typing as t
 from unittest import TestCase
 
-from validation import BaseValidator
-from validation.interfaces import ValueTypeVar
+from validation import BaseValueValidator
 
 if t.TYPE_CHECKING:
     ...
 
 
-class TstValidValidator(BaseValidator[t.Any]):
-    def validate(self, value: t.Any) -> bool:
-        return True
-
-    def get_error_message(self, value: ValueTypeVar) -> str:
-        return "validator error message"
-
-    def get_inverted_error_message(self, value: ValueTypeVar) -> str:
-        return "inverted validator error message"
+class TstValidValidator(BaseValueValidator):
+    def validate(self, value: t.Any): ...
 
 
-class TstInvalidValidator(BaseValidator[t.Any]):
-    def validate(self, value: t.Any) -> bool:
-        return False
-
-    def get_error_message(self, value: t.Any) -> str:
-        return "failed validator error message"
-
-    def get_inverted_error_message(self, value: t.Any) -> str:
-        return "inverted failed validator error message"
+class TstInvalidValidator(BaseValueValidator):
+    def validate(self, value: t.Any):
+        raise ValueError("failed validator error message", self, value)
 
 
 def tst_validation_func(value: t.Any):
@@ -35,7 +21,9 @@ def tst_validation_func(value: t.Any):
 
 
 def tst_validation_func_invalid(value: t.Any):
-    raise AssertionError("validation func error message")
+    raise ValueError(
+        "validation func error message", tst_validation_func_invalid, value
+    )
 
 
 class TestBaseValidator(TestCase):
@@ -47,7 +35,6 @@ class TestBaseValidator(TestCase):
         v = TstValidValidator()
         v2 = v.clone()
         assert id(v) != id(v2)
-        assert v.get_error_message("test") == v2.get_error_message("test")
 
     def test_set_final(self):
         v = TstValidValidator()
@@ -71,8 +58,9 @@ class TestBaseValidator(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             iv(True)
         err = err_cm.exception
-        assert err.args[0] == "inverted validator error message"
-        assert err.args[1] is True
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] is True
 
     def test_conjoin_valid_valid(self):
         v1 = TstValidValidator()
@@ -96,11 +84,9 @@ class TestBaseValidator(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v(True)
         err = err_cm.exception
-        assert err.args[0] == "Some of the conjunction validators failed"
-        assert err.args[1] is True
-        nested_err = err.args[2]
-        assert nested_err.args[0] == "failed validator error message"
-        assert nested_err.args[1] is True
+        assert err.args[0] == "failed validator error message"
+        assert err.args[1] == v2
+        assert err.args[2] is True
 
     def test_disjoin_invalid_valid(self):
         v1 = TstInvalidValidator()
@@ -123,12 +109,15 @@ class TestBaseValidator(TestCase):
         v = v1 | v2
         with self.assertRaises(ValueError) as err_cm:
             v(True)
-        err = err_cm.exception
-        assert err.args[0] == "All disjunction validators failed"
-        assert err.args[1] is True
-        nested_err = err.args[2]
-        assert nested_err.args[0] == "failed validator error message"
-        assert nested_err.args[1] is True
+        err_wr = err_cm.exception
+        err_1 = err_wr.args[0]
+        assert err_1.args[0] == "failed validator error message"
+        assert err_1.args[1] == v
+        assert err_1.args[2] is True
+        err_2 = err_wr.args[1]
+        assert err_2.args[0] == "failed validator error message"
+        assert err_2.args[1] == v2
+        assert err_2.args[2] is True
 
     def test_conjoin_with_function(self):
         v = TstValidValidator()
@@ -139,11 +128,9 @@ class TestBaseValidator(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v(True)
         err = err_cm.exception
-        assert err.args[0] == "Some of the conjunction validators failed"
-        assert err.args[1] is True
-
-        nested_err = err.args[2]
-        assert str(nested_err) == "validation func error message"
+        assert err.args[0] == "validation func error message"
+        assert err.args[1] == tst_validation_func_invalid
+        assert err.args[2] is True
 
     def test_disjoin_with_function(self):
         v = TstInvalidValidator()
@@ -156,12 +143,14 @@ class TestBaseValidator(TestCase):
 
         with self.assertRaises(ValueError) as err_cm:
             v(True)
-        err = err_cm.exception
-        assert err.args[0] == "All disjunction validators failed"
-        assert err.args[1] is True
+        err_wr = err_cm.exception
 
-        nested_err = err.args[2]
-        assert nested_err.args[0] == ("failed validator error message")
+        err_1 = err_wr.args[0]
+        assert err_1.args[0] == "failed validator error message"
+        assert err_1.args[1] == v
+        assert err_1.args[2] is True
 
-        nested_err_2 = err.args[3]
-        assert str(nested_err_2) == "validation func error message"
+        err_2 = err_wr.args[1]
+        assert err_2.args[0] == "validation func error message"
+        assert err_2.args[1] == tst_validation_func_invalid
+        assert err_2.args[2] is True

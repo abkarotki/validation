@@ -2,9 +2,8 @@ import typing as t
 from unittest import TestCase
 
 from validation import (
-    NumericValidator,
-    StringLenValidator,
-    StringRegexValidator,
+    SizeRangeValidator,
+    SizeValidator,
     TypesValidator,
     ValuesSetValidator,
 )
@@ -22,8 +21,10 @@ class TypesValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v("1")
         err = err_cm.exception
-        assert err.args[0] == "Type of the value is not one of float, int"
-        assert err.args[1] == "1"
+        assert err.args[0] == "Value type is not one of enabled"
+        assert err.args[1] == v
+        assert err.args[2] == "1"
+        assert err.args[3] == (float, int)
 
         iv = ~v
         iv("1")
@@ -31,8 +32,9 @@ class TypesValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             iv(1)
         err = err_cm.exception
-        assert err.args[0] == "Type of the value is one of float, int"
-        assert err.args[1] == 1
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] == 1
 
 
 class ValuesSetValidatorTestCase(TestCase):
@@ -44,8 +46,10 @@ class ValuesSetValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v("wrong")
         err = err_cm.exception
-        assert err.args[0] == "Value is not in ('a', 'b')"
-        assert err.args[1] == "wrong"
+        assert err.args[0] == "Value is not one of enabled"
+        assert err.args[1] == v
+        assert err.args[2] == "wrong"
+        assert err.args[3] == ("a", "b")
 
         iv = ~v
         iv("wrong")
@@ -53,110 +57,55 @@ class ValuesSetValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             iv("a")
         err = err_cm.exception
-        assert err.args[0] == "Value is in ('a', 'b')"
-        assert err.args[1] == "a"
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] == "a"
 
 
-class NumericValidatorTestCase(TestCase):
-    def test_basic_flow_closed_open_range(self):
-        v = NumericValidator(
-            min_value=1.0, is_min_value_included=True, max_value=10.0
-        )
-        v(1.0)
-        v(9.99)
-
-        with self.assertRaises(ValueError) as err_cm:
-            v(10.0)
-        err = err_cm.exception
-        assert err.args[0] == "Value is not in [1.0, 10.0)"
-        assert err.args[1] == 10.0
-
-        iv = ~v
-        iv(0)
-        iv(10.0)
-
-        with self.assertRaises(ValueError) as err_cm:
-            iv(5.0)
-        err = err_cm.exception
-        assert err.args[0] == "Value is in [1.0, 10.0)"
-        assert err.args[1] == 5.0
-
-    def test_basic_flow_open_closed_flow(self):
-        v = NumericValidator(
-            min_value=1.0, max_value=10.0, is_max_value_included=True
-        )
-        v(1.11)
-        v(10.0)
-
-        with self.assertRaises(ValueError) as err_cm:
-            v(1.0)
-        err = err_cm.exception
-        assert err.args[0] == "Value is not in (1.0, 10.0]"
-        assert err.args[1] == 1.0
-
-        with self.assertRaises(ValueError) as err_cm:
-            v(12.0)
-        err = err_cm.exception
-        assert err.args[0] == "Value is not in (1.0, 10.0]"
-        assert err.args[1] == 12.0
-
-    def test_not_defined_min_value_flow(self):
-        v = NumericValidator(max_value=10.0)
-        with self.assertRaises(ValueError):
-            v(10.0)
-
-    def test_not_defined_max_value_flow(self):
-        v = NumericValidator(min_value=10.0)
-        with self.assertRaises(ValueError):
-            v(10.0)
-
-
-class StringLenValidatorTestCase(TestCase):
+class SizeValidatorTestCase(TestCase):
     def test_basic_flow(self):
-        v = StringLenValidator(min_len=8, max_len=15)
-        v("valid_string")
+        v = SizeValidator(size=5)
+        v("12345")
 
         with self.assertRaises(ValueError) as err_cm:
-            v("short")
+            v("123456")
         err = err_cm.exception
-        assert err.args[0] == "String length is not in [8, 15]"
-        assert err.args[1] == "short"
-
-        with self.assertRaises(ValueError) as err_cm:
-            v("very_long_string_that_is_too_long")
-        err = err_cm.exception
-        assert err.args[0] == "String length is not in [8, 15]"
-        assert err.args[1] == "very_long_string_that_is_too_long"
+        assert err.args[0] == "Invalid value size"
+        assert err.args[1] == v
+        assert err.args[2] == "123456"
+        assert err.args[3] == 5
 
         iv = ~v
-        iv("short")
-        iv("very_long_string_that_is_too_long")
+        iv("123456")
 
         with self.assertRaises(ValueError) as err_cm:
-            iv("wrong_string")
+            iv("12345")
         err = err_cm.exception
-        assert err.args[0] == "String length is in [8, 15]"
-        assert err.args[1] == "wrong_string"
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] == "12345"
 
 
-class StringRegexValidatorTestCase(TestCase):
+class SizeRangeValidatorTestCase(TestCase):
     def test_basic_flow(self):
-        v = StringRegexValidator(r"^[a-z]{5}$")
-        v("valid")
+        v = SizeRangeValidator(min_size=5, max_size=10)
+        v("1234567")
 
         with self.assertRaises(ValueError) as err_cm:
-            v("WRONG")
+            v("123")
         err = err_cm.exception
-        assert (
-            err.args[0] == "Value does not match the regex pattern ^[a-z]{5}$"
-        )
-        assert err.args[1] == "WRONG"
+        assert err.args[0] == "Value size is not in range"
+        assert err.args[1] == v
+        assert err.args[2] == "123"
+        assert err.args[3] == 5
+        assert err.args[4] == 10
 
         iv = ~v
-        iv("VALID")
+        iv("1234567890ab")
 
         with self.assertRaises(ValueError) as err_cm:
-            iv("wrong")
+            iv("1234567")
         err = err_cm.exception
-        assert err.args[0] == "Value matches the regex pattern ^[a-z]{5}$"
-        assert err.args[1] == "wrong"
+        assert err.args[0] == "Inverted validator"
+        assert err.args[1] == iv
+        assert err.args[2] == "1234567"

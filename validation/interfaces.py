@@ -1,6 +1,6 @@
 __all__ = (
-    "ValidatorInterface",
     "ValidatorType",
+    "ValidatorInterface",
 )
 
 import typing as t
@@ -9,34 +9,20 @@ if t.TYPE_CHECKING:
     ...
 
 
-ValueTypeVar = t.TypeVar("ValueTypeVar")
-ValidatorType = t.Union[
-    "ValidatorInterface[ValueTypeVar]", t.Callable[[ValueTypeVar], t.NoReturn]
-]
+ValidatorType = t.Callable[[t.Any], None]
 
 
-class ValidatorInterface(t.Generic[ValueTypeVar]):
-    def __call__(self, value: ValueTypeVar):
+class ValidatorInterface:
+    def __call__(self, value: t.Any):
         raise NotImplementedError(f"{self.__class__}.__call__")
 
-    def validate(self, value: ValueTypeVar) -> bool:
-        raise NotImplementedError(f"{self.__class__}.validate")
-
-    def get_error_message(self, value: ValueTypeVar) -> str:
-        raise NotImplementedError(f"{self.__class__}.get_error_message")
-
-    def get_inverted_error_message(self, value: ValueTypeVar) -> str:
-        raise NotImplementedError(
-            f"{self.__class__}.get_inverted_error_message"
-        )
-
-    def clone(self) -> "ValidatorInterface[ValueTypeVar]":
+    def clone(self) -> "ValidatorInterface":
         raise NotImplementedError(f"{self.__class__}.clone")
 
-    def conjoin(self, *args: "ValidatorType[ValueTypeVar]"):
+    def conjoin(self, *args: "ValidatorType"):
         raise NotImplementedError(f"{self.__class__}.conjoin")
 
-    def disjoin(self, *args: "ValidatorType[ValueTypeVar]"):
+    def disjoin(self, *args: "ValidatorType"):
         raise NotImplementedError(f"{self.__class__}.disjoin")
 
     def invert(self):
@@ -45,21 +31,17 @@ class ValidatorInterface(t.Generic[ValueTypeVar]):
     def set_final(self):
         raise NotImplementedError(f"{self.__class__}.set_final")
 
-    def __and__(
-        self, other: "ValidatorType[ValueTypeVar]"
-    ) -> "ValidatorInterface[ValueTypeVar]":
+    def __and__(self, other: "ValidatorType") -> "ValidatorInterface":
         raise NotImplementedError(f"{self.__class__}.__and__")
 
-    def __iand__(self, other: "ValidatorType[ValueTypeVar]"):
+    def __iand__(self, other: "ValidatorType"):
         raise NotImplementedError(f"{self.__class__}.__iand__")
 
-    def __or__(
-        self, other: "ValidatorType[ValueTypeVar]"
-    ) -> "ValidatorInterface[ValueTypeVar]":
+    def __or__(self, other: "ValidatorType") -> "ValidatorInterface":
         raise NotImplementedError(f"{self.__class__}.__or__")
 
-    def __ior__(self, other: "ValidatorType[ValueTypeVar]"):
+    def __ior__(self, other: "ValidatorType"):
         raise NotImplementedError(f"{self.__class__}.__ior__")
 
-    def __invert__(self) -> "ValidatorInterface[ValueTypeVar]":
+    def __invert__(self) -> "ValidatorInterface":
         raise NotImplementedError(f"{self.__class__}.__invert__")

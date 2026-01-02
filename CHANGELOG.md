@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## 0.3.0 - 2026-01-03
+### Added
+- Implement `structural` validators. See `validators/structural.py` file for details.
+### Changed
+- Refactor basic validation functionality. See `validation/base.py` and `validation/common.py` files for details.
+### Removed
+- Remove `StringLenValidator` from the project. Use `SizeValidator` instead.
+
 ## [0.2.0] - 2025-12-22
 ### Added
 - Prepare tests for the functionality. See `tests/` directory for details.
