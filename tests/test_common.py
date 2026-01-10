@@ -88,7 +88,7 @@ class SizeValidatorTestCase(TestCase):
 
 class SizeRangeValidatorTestCase(TestCase):
     def test_basic_flow(self):
-        v = SizeRangeValidator(min_size=5, max_size=10)
+        v = SizeRangeValidator(min=5, max=10)
         v("1234567")
 
         with self.assertRaises(ValueError) as err_cm:

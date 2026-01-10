@@ -7,11 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### [0.3.1] - 2026-01-06
+## [0.4.0] - 2026-01-10
+### Added
+- Add `size_validator` parameter for `ListValidator` and `SetValidator`. See `validators/structural.py` file for details.
 ### Changed
-- Refactor current and prepare new performance tests. See `tests/test_performance_comparison.py` file for details.
+- Refactor performance tests. See `performance_testing` directory for details.
 
-## 0.3.0 - 2026-01-03
+## [0.3.1] - 2026-01-06
+### Changed
+- Refactor the current and prepare new performance tests. See `tests/test_performance_comparison.py` file for details.
+
+## [0.3.0] - 2026-01-03
 ### Added
 - Implement `structural` validators. See `validators/structural.py` file for details.
 ### Changed

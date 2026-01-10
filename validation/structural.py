@@ -24,7 +24,6 @@ if t.TYPE_CHECKING:
 
 class TupleValueValidator(BaseValueValidator):
     def __init__(self, *args: "ValidatorType"):
-        # todo: check args
         self._items_validators = args
 
     @property
@@ -92,27 +91,55 @@ class CollectionItemsValidator(BaseValueValidator):
 
 
 class ListValidator(BaseValidator):
-    def __init__(self, item_validator: "ValidatorType"):
-        self.conjoin(
-            vp.list_type_validator,
-            CollectionItemsValidator(validator=item_validator),
-        )
+    def __init__(
+        self,
+        item_validator: "ValidatorType",
+        size_validator: t.Optional[ValidatorType] = None,
+    ):
+        self.conjoin(vp.list_type_validator)
+        self._is_size_validator_set = False
+        if size_validator is not None:
+            self._is_size_validator_set = True
+            self.conjoin(size_validator)
+        self.conjoin(CollectionItemsValidator(validator=item_validator))
 
     @property
     def item_validator(self) -> "ValidatorType":
+        if self._is_size_validator_set:
+            return self._conjoined[2].validator
         return self._conjoined[1].validator
+
+    @property
+    def size_validator(self) -> t.Optional[ValidatorType]:
+        if self._is_size_validator_set:
+            return self._conjoined[1]
+        return None
 
 
 class SetValidator(BaseValidator):
-    def __init__(self, item_validator: "ValidatorType"):
-        self.conjoin(
-            vp.set_type_validator,
-            CollectionItemsValidator(validator=item_validator),
-        )
+    def __init__(
+        self,
+        item_validator: "ValidatorType",
+        size_validator: t.Optional[ValidatorType] = None,
+    ):
+        self.conjoin(vp.set_type_validator)
+        self._is_size_validator_set = False
+        if size_validator is not None:
+            self._is_size_validator_set = True
+            self.conjoin(size_validator)
+        self.conjoin(CollectionItemsValidator(validator=item_validator))
 
     @property
     def item_validator(self) -> "ValidatorType":
+        if self._is_size_validator_set:
+            return self._conjoined[2].validator
         return self._conjoined[1].validator
+
+    @property
+    def size_validator(self) -> t.Optional[ValidatorType]:
+        if self._is_size_validator_set:
+            return self._conjoined[1]
+        return None
 
 
 class MapItemsValidator(BaseValueValidator):
@@ -151,27 +178,43 @@ class MapItemsValidator(BaseValueValidator):
 
 class MapValidator(BaseValidator):
     def __init__(
-        self, key_validator: "ValidatorType", value_validator: "ValidatorType"
+        self,
+        key_validator: "ValidatorType",
+        value_validator: "ValidatorType",
+        size_validator: t.Optional[ValidatorType] = None,
     ):
+        self.conjoin(vp.dict_type_validator)
+        self._is_size_validator_set = False
+        if size_validator is not None:
+            self._is_size_validator_set = True
+            self.conjoin(size_validator)
         self.conjoin(
-            vp.dict_type_validator,
             MapItemsValidator(
                 key_validator=key_validator, value_validator=value_validator
-            ),
+            )
         )
 
     @property
     def key_validator(self) -> "ValidatorType":
+        if self._is_size_validator_set:
+            return self._conjoined[2].key_validator
         return self._conjoined[1].key_validator
 
     @property
     def value_validator(self) -> "ValidatorType":
+        if self._is_size_validator_set:
+            return self._conjoined[2].value_validator
         return self._conjoined[1].value_validator
+
+    @property
+    def size_validator(self) -> t.Optional[ValidatorType]:
+        if self._is_size_validator_set:
+            return self._conjoined[1]
+        return None
 
 
 class DictValueValidator(BaseValueValidator):
     def __init__(self, **kwargs: "ValidatorType"):
-        # TODO: check kwargs
         # TODO2: use a read-only dict
         self._items_validators = kwargs
 

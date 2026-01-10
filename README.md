@@ -1,6 +1,14 @@
 # Validation
 
 Provides data validation functionality.
+The package allows:
+- Use pre-defined validators.
+- Implement custom validators.
+- Combine different validators into one.
+- Work with third-party validators.
+
+So, it's able to validate a wide range of data types or structures.
+Also, the solution is fast enough. See the "Performance" section for details.
 
 ## For Consumers
 
@@ -21,15 +29,15 @@ Checking numbers:
 ```python
 from validation import NumericValidator
 
-v1 = NumericValidator(min_value=1, max_value=10)  # (1, 10)
+v1 = NumericValidator(min=1, max=10)  # (1, 10)
 v2 = NumericValidator(
-    min_value=20, 
-    is_min_value_included=True, 
-    max_value=30, 
-    is_max_value_included=True
+    min=20, 
+    is_min_included=True, 
+    max=30, 
+    is_max_included=True
 )  # [20m 30]
-v3 = NumericValidator(min_value=0, is_min_value_included=True)  # [0, ∞)
-v4 = NumericValidator(max_value=0)  # (-∞, 0)
+v3 = NumericValidator(min=0, is_min_included=True)  # [0, ∞)
+v4 = NumericValidator(max=0)  # (-∞, 0)
 
 v1(5)  # ok
 v1(1)  # error
@@ -43,7 +51,7 @@ Checking strings:
 ```python
 from validation import SizeRangeValidator, StringRegexValidator
 
-v1 = SizeRangeValidator(15, min_size=1)
+v1 = SizeRangeValidator(15, min=1)
 v2 = StringRegexValidator(r'^[a-z]+$')
 
 v1("1234567890")  # ok
@@ -139,12 +147,12 @@ integers_list_validator([])  # ok
 integers_list_validator([1, 2])  # ok
 integers_list_validator(["hello"])  # error. incorrect item type
 
-sized_integers_list_validator = integers_list_validator.clone() & SizeRangeValidator(min_size=3, max_size=5)
+sized_integers_list_validator = integers_list_validator.clone() & SizeRangeValidator(min=3, max=5)
 sized_integers_list_validator([1, 2, 3, 4])  # ok
 sized_integers_list_validator([1, 2])  # error. invalid size
 
 sized_hungred_integers_list_validator = sized_integers_list_validator.clone()
-sized_hungred_integers_list_validator.item_validator &= NumericValidator(min_value=0, is_min_value_included=True, max_value=100, is_max_value_included=True)
+sized_hungred_integers_list_validator.item_validator &= NumericValidator(min=0, is_min_included=True, max=100, is_max_included=True)
 
 sized_hungred_integers_list_validator([1, 2, 3])  # ok
 sized_hungred_integers_list_validator([-5, 10, 50, 123])  # error. invalid items
@@ -160,7 +168,7 @@ _name_surname_validator = StringRegexValidator(r'^[A-Z][a-z]+$')
 person_data_validator = DictValidator(
     name=vp.str_type_validator.clone() & _name_surname_validator,
     surname=vp.str_type_validator.clone() & _name_surname_validator,
-    age=vp.int_type_validator.clone() & NumericValidator(min_value=0, max_value=100),
+    age=vp.int_type_validator.clone() & NumericValidator(min=0, max=100),
 )
 person_data_validator({"name": "John", "surname": "Smith", "age": 18})  # ok
 person_data_validator({"name": "John", "surname": "Smith", "age": 18, "sex": "male"})  # ok. the system checks only fields from validator's definition.
@@ -252,7 +260,7 @@ opt_number_validator(1)  # ok
 opt_number_validator(3.14)  # ok
 
 positive_number_validator = TypesValidator(int, float)
-positive_number_validator &= NumericValidator(min_value=0, is_min_value_included=True)
+positive_number_validator &= NumericValidator(min=0, is_min_included=True)
 
 positive_number_validator(1)  # ok
 positive_number_validator(3.14)  # ok
@@ -266,7 +274,7 @@ from validation import SizeRangeValidator
 def is_titled(value: str):
     assert value == value.title(), "Value is not titled"
 
-titled_string_validator = SizeRangeValidator(20, min_size=1)
+titled_string_validator = SizeRangeValidator(20, min=1)
 titled_string_validator.conjoin(is_titled)
 
 titled_string_validator("Adam")  # ok
@@ -298,6 +306,47 @@ Internally, every validator is the following structure:
 - Analyze your data variation. Combine validators in the same order as they are expected to be used. It speeds up the validation process.
 - Add lightweight validators before heavy ones. For example, you have to validate lists of dicts. If these lists should be some size, use `SizeRangeValidator(min, max)` before `ListValidator(item_validator=DictValidator(**validators))`.
 
+## Performance
+The performance of the library is compared with the following tools:
+- [pydantic](https://docs.pydantic.dev/latest/)
+- [jsonschema](https://python-jsonschema.readthedocs.io/en/stable/)
+- [fastjsonschema](https://horejsek.github.io/python-fastjsonschema/)
+- [marshmallow](https://marshmallow.readthedocs.io/en/latest/)
+- [voluptuous](https://github.com/alecthomas/voluptuous)
+- [cerberus](https://docs.python-cerberus.org/)
+
+
+### Check "is a number, int or float"
+Results:
+
+|        scenario name | no validation | python func | validation | pydantic | jsonschema | fastjsonschema | cerberus | marshmallow | voluptuous |
+|----------------------|---------------|-------------|------------|----------|------------|----------------|----------|-------------|------------|
+|            valid int |         0.519 |       1.000 |      2.807 |    3.826 |     14.295 |          1.642 |  311.935 |     102.126 |      3.655 |
+|          valid float |         0.558 |       1.000 |      2.730 |    4.174 |     13.331 |          1.493 |  272.959 |      89.666 |     10.057 |
+|         invalid type |         0.288 |       1.000 |      2.940 |    3.874 |     14.578 |          3.226 |  168.496 |      54.690 |      8.013 |
+
+### Check "is a titled string with a defined length"
+Results:
+
+|        scenario name | no validation | python func | validation | pydantic | jsonschema | fastjsonschema | cerberus | marshmallow | voluptuous |
+|----------------------|---------------|-------------|------------|----------|------------|----------------|----------|-------------|------------|
+|         valid string |         0.246 |       1.000 |      3.582 |    3.740 |     11.285 |          1.407 |  160.305 |      44.834 |      3.300 |
+|         invalid type |         0.290 |       1.000 |      3.140 |    3.570 |     14.971 |          3.444 |  203.182 |      53.610 |      6.462 |
+|       invalid length |         0.255 |       1.000 |      4.458 |    3.105 |     13.784 |          3.132 |  175.661 |      54.365 |      7.015 |
+|        invalid regex |         0.190 |       1.000 |      3.960 |    2.397 |     11.786 |          2.718 |  128.163 |      37.192 |      5.689 |
+
+
+### Check a "list of dicts with the personal data"
+Results:
+
+|        scenario name | no validation | python func | validation | pydantic | jsonschema | fastjsonschema | cerberus | marshmallow | voluptuous |
+|----------------------|---------------|-------------|------------|----------|------------|----------------|----------|-------------|------------|
+|  valid list of dicts |         0.059 |       1.000 |      6.460 |    2.402 |     30.735 |          2.099 |  123.987 |      39.512 |      9.330 |
+|         invalid type |         0.287 |       1.000 |      4.641 |    5.858 |     15.125 |          4.428 |  280.253 |      52.497 |      6.520 |
+|       invalid length |         0.241 |       1.000 |      5.387 |    8.320 |     82.664 |          4.737 |  428.483 |     128.677 |      8.140 |
+|    invalid last item |         0.059 |       1.000 |      7.758 |    2.405 |     27.682 |          3.777 |  138.110 |      39.130 |     10.101 |
+
+
 ## For Developers
 
 ### Cloning the project
@@ -323,6 +372,7 @@ The package provides the following ['tox' tooling](https://tox.wiki/en/latest/):
 - `cs`. Code Style. Checks project's code style using `black` and `flake8` tools.
 - `ann`. Annotation. Checks the types annotations in the project using `mypy` tool.
 - `utc`. Unit Tests with Coverage. Runs project unit tests and calculates the level of coverage.
+- `perf`. "Runs performance comparison tests, prints a text report".
 - `format`. Formatting. Reformats code in the project using `black` and `isort` tools.
 - `doc`. Documentation. Generates project's documentation using `sphinx` tool.
 - `build`. Builds an archive for distributing the project via PyPI.
@@ -374,3 +424,11 @@ Recap: Every time commits structure in the project should look as a tree.
 14. Publish the archive in main PyPI. Run `export PYPI_REPOSITORY_ALIAS=pypi` for switching uploading to main PyPI and repeat uploading via `tox -e upload -- ...`. Ensure that the distribution is installed properly from PyPI. Prepare a temporary environment and run `pip install validation`.
 
 Use this flow for releasing distributions from release branches.
+
+### Running performance tests
+Install required dependencies:
+```bash
+pip install -r requirements-performance.txt
+```
+Run `tox -e perf` command.
+Analyze results.

@@ -16,38 +16,36 @@ NumericTypeVar = t.TypeVar(
 class NumericValidator(BaseValueValidator, t.Generic[NumericTypeVar]):
     def __init__(
         self,
-        min_value: t.Optional[NumericTypeVar] = None,
-        is_min_value_included: bool = False,
-        max_value: t.Optional[NumericTypeVar] = None,
-        is_max_value_included: bool = False,
+        min: t.Optional[NumericTypeVar] = None,
+        is_min_included: bool = False,
+        max: t.Optional[NumericTypeVar] = None,
+        is_max_included: bool = False,
     ):
-        assert (
-            min_value is not None or max_value is not None
-        ), "min_value and max_value are not defined"
-        if min_value is not None and max_value is not None:
-            assert min_value <= max_value, "min_value > max_value"  # type: ignore
+        assert min is not None or max is not None, "min and max are not defined"
+        if min is not None and max is not None:
+            assert min <= max, "min > max"  # type: ignore
 
-        self._min_value = min_value
-        self._is_min_value_included = is_min_value_included
-        self._max_value = max_value
-        self._is_max_value_included = is_max_value_included
+        self._min = min
+        self._is_min_included = is_min_included
+        self._max = max
+        self._is_max_included = is_max_included
 
     def validate(self, value: t.Any):
         """Validates value is within a configured numeric range"""
-        if self._min_value is not None:
-            if self._is_min_value_included:
-                if value < self._min_value:
+        if self._min is not None:
+            if self._is_min_included:
+                if value < self._min:
                     self.raise_error(value)
             else:
-                if value <= self._min_value:
+                if value <= self._min:
                     self.raise_error(value)
 
-        if self._max_value is not None:
-            if self._is_max_value_included:
-                if value > self._max_value:
+        if self._max is not None:
+            if self._is_max_included:
+                if value > self._max:
                     self.raise_error(value)
             else:
-                if value >= self._max_value:
+                if value >= self._max:
                     self.raise_error(value)
 
     def raise_error(self, value: t.Any):
@@ -55,8 +53,8 @@ class NumericValidator(BaseValueValidator, t.Generic[NumericTypeVar]):
             "Value is not in range",
             self,
             value,
-            self._min_value,
-            self._is_min_value_included,
-            self._max_value,
-            self._is_max_value_included,
+            self._min,
+            self._is_min_included,
+            self._max,
+            self._is_max_included,
         )

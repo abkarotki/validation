@@ -11,9 +11,7 @@ if t.TYPE_CHECKING:
 
 class NumericValidatorTestCase(TestCase):
     def test_basic_flow_closed_open_range(self):
-        v = NumericValidator[float](
-            min_value=1.0, is_min_value_included=True, max_value=10.0
-        )
+        v = NumericValidator[float](min=1.0, is_min_included=True, max=10.0)
         v(1.0)
         v(9.99)
 
@@ -40,9 +38,7 @@ class NumericValidatorTestCase(TestCase):
         assert err.args[2] == 5.0
 
     def test_basic_flow_open_closed_flow(self):
-        v = NumericValidator[float](
-            min_value=1.0, max_value=10.0, is_max_value_included=True
-        )
+        v = NumericValidator[float](min=1.0, max=10.0, is_max_included=True)
         v(1.11)
         v(10.0)
 
@@ -61,11 +57,11 @@ class NumericValidatorTestCase(TestCase):
             v(12.0)
 
     def test_not_defined_min_value_flow(self):
-        v = NumericValidator[float](max_value=10.0)
+        v = NumericValidator[float](max=10.0)
         with self.assertRaises(ValueError):
             v(10.0)
 
     def test_not_defined_max_value_flow(self):
-        v = NumericValidator[float](min_value=10.0)
+        v = NumericValidator[float](min=10.0)
         with self.assertRaises(ValueError):
             v(10.0)

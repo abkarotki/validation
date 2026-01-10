@@ -9,6 +9,7 @@ from validation import (
     NumericValidator,
     SetValidator,
     SizeRangeValidator,
+    SizeValidator,
     StringRegexValidator,
     TupleValidator,
     ValuesSetValidator,
@@ -23,6 +24,10 @@ class TupleValidatorTestCase(TestCase):
         v = TupleValidator(
             vp.bool_type_validator, vp.int_type_validator, vp.str_type_validator
         )
+        assert v.items_validators[0] == vp.bool_type_validator
+        assert v.items_validators[1] == vp.int_type_validator
+        assert v.items_validators[2] == vp.str_type_validator
+
         v((True, 1, "a"))
 
         with self.assertRaises(ValueError):
@@ -58,9 +63,7 @@ class TupleValidatorTestCase(TestCase):
             vp.bool_type_validator, vp.int_type_validator, vp.str_type_validator
         )
         v = v.clone()
-        v.items_validators[1].conjoin(
-            NumericValidator(min_value=1, max_value=10)
-        )
+        v.items_validators[1].conjoin(NumericValidator(min=1, max=10))
         v.items_validators[2].conjoin(StringRegexValidator(pattern=r"[a-z]+"))
 
         v((True, 5, "valid"))
@@ -72,6 +75,9 @@ class TupleValidatorTestCase(TestCase):
 class ListValidatorTestCase(TestCase):
     def test_basic_flow(self):
         v = ListValidator(item_validator=vp.int_type_validator)
+        assert v.item_validator == vp.int_type_validator
+        assert v.size_validator is None
+
         v([1, 2, 3])
 
         with self.assertRaises(ValueError) as err_cm:
@@ -95,13 +101,31 @@ class ListValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             iv([1, 2, 3])
 
+    def test_basic_flow_with_size(self):
+        v = ListValidator(
+            item_validator=vp.int_type_validator,
+            size_validator=SizeValidator(size=3),
+        )
+        assert v.item_validator == vp.int_type_validator
+        assert isinstance(v.size_validator, SizeValidator)
+
+        v([1, 2, 3])
+
+        with self.assertRaises(ValueError):
+            v([1, 2])
+
+        iv = ~v
+        iv("not-list")
+        iv([1, 2, "wrong"])
+
+        with self.assertRaises(ValueError):
+            iv([1, 2, 3])
+
     def test_extension(self):
         v = ListValidator(item_validator=vp.float_type_validator)
         v = v.clone()
-        v.conjoin(SizeRangeValidator(min_size=3, max_size=5))
-        v.item_validator.conjoin(
-            NumericValidator(min_value=1.0, max_value=10.0)
-        )
+        v.conjoin(SizeRangeValidator(min=3, max=5))
+        v.item_validator.conjoin(NumericValidator(min=1.0, max=10.0))
         v([1.1, 2.2, 3.3])
 
         with self.assertRaises(ValueError):
@@ -114,6 +138,9 @@ class ListValidatorTestCase(TestCase):
 class SetValidatorTestCase(TestCase):
     def test_basic_flow(self):
         v = SetValidator(item_validator=vp.int_type_validator)
+        assert v.item_validator == vp.int_type_validator
+        assert v.size_validator is None
+
         v({1, 2, 3})
 
         with self.assertRaises(ValueError):
@@ -122,6 +149,19 @@ class SetValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             v({1, 2, "wrong"})
 
+    def test_basic_flow_with_size(self):
+        v = SetValidator(
+            item_validator=vp.int_type_validator,
+            size_validator=SizeValidator(size=3),
+        )
+        assert v.item_validator == vp.int_type_validator
+        assert isinstance(v.size_validator, SizeValidator)
+
+        v({1, 2, 3})
+
+        with self.assertRaises(ValueError):
+            v({1, 2})
+
 
 class MapValidatorTestCase(TestCase):
     def test_basic_flow(self):
@@ -129,6 +169,10 @@ class MapValidatorTestCase(TestCase):
             key_validator=vp.str_type_validator,
             value_validator=vp.int_type_validator,
         )
+        assert v.key_validator == vp.str_type_validator
+        assert v.value_validator == vp.int_type_validator
+        assert v.size_validator is None
+
         v({"a": 1, "b": 2})
 
         with self.assertRaises(ValueError):
@@ -171,17 +215,36 @@ class MapValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             iv({"a": 1, "b": 2, "c": 3})
 
+    def test_basic_flow_with_size(self):
+        v = MapValidator(
+            key_validator=vp.str_type_validator,
+            value_validator=vp.int_type_validator,
+            size_validator=SizeValidator(size=2),
+        )
+        assert v.key_validator == vp.str_type_validator
+        assert v.value_validator == vp.int_type_validator
+        assert isinstance(v.size_validator, SizeValidator)
+
+        v({"a": 1, "b": 2})
+
+        with self.assertRaises(ValueError):
+            v({"a": 1})
+
+        iv = ~v
+        iv({"a": 1})
+
+        with self.assertRaises(ValueError):
+            iv({"a": 1, "b": 2})
+
     def test_extension(self):
         v = MapValidator(
             key_validator=vp.str_type_validator,
             value_validator=vp.float_type_validator,
         )
         v = v.clone()
-        v &= SizeRangeValidator(min_size=2, max_size=3)
+        v &= SizeRangeValidator(min=2, max=3)
         v.key_validator.conjoin(StringRegexValidator(pattern=r"[a-z]+"))
-        v.value_validator.conjoin(
-            NumericValidator(min_value=5.0, max_value=10.0)
-        )
+        v.value_validator.conjoin(NumericValidator(min=5.0, max=10.0))
         v({"a": 5.5, "b": 7.7})
 
         with self.assertRaises(ValueError):
@@ -202,12 +265,18 @@ class DictValidatorTestCase(TestCase):
             sex=sex_validator,
             age=vp.int_type_validator
             & NumericValidator(
-                min_value=1,
-                is_min_value_included=True,
-                max_value=100,
-                is_max_value_included=True,
+                min=1,
+                is_min_included=True,
+                max=100,
+                is_max_included=True,
             ),
         )
+        assert v.items_validators
+        assert "name" in v.items_validators
+        assert "surname" in v.items_validators
+        assert "sex" in v.items_validators
+        assert "age" in v.items_validators
+
         v({"name": "John", "surname": "Doe", "sex": "male", "age": 25})
 
         with self.assertRaises(ValueError) as err_cm:

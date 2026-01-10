@@ -51,7 +51,7 @@ class ValuesSetValidator(BaseValueValidator, t.Generic[ValueSetTypeVar]):
 
 class SizeValidator(BaseValueValidator):
     def __init__(self, size: int):
-        assert size >= 0, "min_size must be non-negative"
+        assert size >= 0, "min must be non-negative"
         self._size = size
 
     def validate(self, value: t.Any):
@@ -60,12 +60,12 @@ class SizeValidator(BaseValueValidator):
 
 
 class SizeRangeValidator(BaseValueValidator):
-    def __init__(self, max_size: int, min_size: int = 0):
-        assert max_size >= 0, "max_size must be non-negative"
-        assert min_size >= 0, "min_size must be non-negative"
-        assert min_size <= max_size, "min_size > max_size"
-        self._min_size = min_size
-        self._max_size = max_size
+    def __init__(self, max: int, min: int = 0):
+        assert max >= 0, "max must be non-negative"
+        assert min >= 0, "min must be non-negative"
+        assert min <= max, "min > max"
+        self._min_size = min
+        self._max_size = max
 
     def validate(self, value: t.Any):
         if not (self._min_size <= len(value) <= self._max_size):

@@ -52,8 +52,8 @@ DESCRIPTION = "Provides data validation functionality"
 
 VERSION = (
     0,
-    3,
-    1,
+    4,
+    0,
 )
 PY_VERSION = (
     3,

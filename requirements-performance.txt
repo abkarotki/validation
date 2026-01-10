@@ -1,0 +1,6 @@
+cerberus
+fastjsonschema
+jsonschema
+marshmallow
+pydantic
+voluptuous
