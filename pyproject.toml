@@ -1,78 +1,84 @@
 [project]
 name = "ak-validation"
+version = "0.4.0"
 description = "Provides data validation functionality"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "Apache-2.0"
-license-files = ["LICEN[CS]E*", "AUTHORS.md"]
-authors = [{name = "Aliaksandr Karotki", email = "abkorotky@gmail.com"}]
+license-files = ["LICENSE", "AUTHORS.md"]
+authors = [{name = "Aliaksandr Karotki", email = "abkarotki@gmail.com"}]
 keywords = ["asyncio", "validation"]
 classifiers = [
-    "Development Status :: 1 - Planning",
-    "Environment :: Other Environment",
+    "Development Status :: 2 - Pre-Alpha",
     "Framework :: AsyncIO",
     "Intended Audience :: Developers",
-    "Natural Language :: English",
-    "Operating System :: POSIX",
+    "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
-    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.13",
-    "Topic :: Internet",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Software Development :: Libraries",
+    "Typing :: Typed",
 ]
-dynamic = ["version", "dependencies"]
+dependencies = []
 
 [project.urls]
-repository = "https://github.com/ABKorotky/validation.git"
-changelog = "https://github.com/ABKorotky/validation/blob/main/CHANGELOG.md"
+repository = "https://github.com/abkarotki/validation"
+issues = "https://github.com/abkarotki/validation/issues"
+changelog = "https://github.com/abkarotki/validation/blob/main/CHANGELOG.md"
 
 [build-system]
-requires = [
-    "setuptools",
-    "wheel"
+requires = ["uv_build>=0.13.5,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "validation"
+module-root = ""
+wheel-exclude = ["**/CLAUDE.md"]
+
+[tool.uv]
+required-version = ">=0.13.5"
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin'"]
+
+[dependency-groups]
+dev = [
+    "black",
+    "coverage",
+    "flake8",
+    "flake8-pyproject",
+    "isort",
+    "mypy",
 ]
-build-backend = "setuptools.build_meta"
-
-[tool.setuptools]
-include-package-data = true
-
-[tool.setuptools.dynamic]
-version = {attr = "validation.VERSION"}
-dependencies = {file = ["requirements.txt"]}
-
-[tool.setuptools.packages.find]
-include = ["validation*"]
-
-[tool.setuptools.package-data]
-"*" = [
-    "make.bat",
-    "Makefile",
+changelog = ["towncrier"]
+perf = [
+    "cerberus",
+    "fastjsonschema",
+    "jsonschema",
+    "marshmallow",
+    "pydantic",
+    "voluptuous",
 ]
+doc = ["sphinx>=8"]
 
 [tool.black]
-target-version = ['py313']
 line-length = 80
 
 [tool.isort]
 profile = "black"
-py_version=313
-skip = [".git", ".tox", ".venv"]
+line_length = 80
 
 [tool.flake8]
-exclude = [".git", ".tox", ".venv"]
+exclude = [".git", ".venv"]
 max-line-length = 88
-extend-ignore = ["E203", "E701"]
-import-order-style = "pep8"
-application-import-names = ["validation"]
+extend-ignore = ["E203", "E701", "E704"]
 
 [tool.mypy]
-check_untyped_defs = true
-exclude = "/(.venv)"
-files = "**/*.py"
-follow_imports = "silent"
-ignore_missing_imports = true
 python_version = "3.13"
+check_untyped_defs = true
+ignore_missing_imports = true
 show_error_codes = true
-show_error_context = true
 
 [[tool.mypy.overrides]]
 module = "tests.*"
@@ -83,15 +89,59 @@ disable_error_code = [
     "method-assign",
 ]
 
+[tool.towncrier]
+name = "Validation"
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+start_string = "<!-- towncrier release notes start -->\n"
+title_format = "## [{version}] - {project_date}"
+issue_format = "[#{issue}](https://github.com/abkarotki/validation/issues/{issue})"
+underlines = ["", "", ""]
+wrap = false
+template = "changelog.d/_template.md"
+ignore = ["README.md", "_template.md"]
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "deprecated"
+name = "Deprecated"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "security"
+name = "Security"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "misc"
+name = "Misc"
+showcontent = false
+
 [tool.coverage.run]
-omit = ["tests/*"]
+branch = true
 source = ["validation"]
 
 [tool.coverage.report]
-exclude_lines = [
-    "pragma: no cover",
-    "if t.TYPE_CHECKING:",
-    "if __name__ == .__main__.:",
-]
 fail_under = 95
-omit = ["tests/*"]
+show_missing = true
+skip_covered = true
+exclude_also = ["if t.TYPE_CHECKING:", "raise NotImplementedError"]

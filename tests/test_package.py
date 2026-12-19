@@ -5,8 +5,8 @@ import validation as package
 
 class PackageTestCase(TestCase):
     def test_package(self):
-        assert package.NAME
-        assert package.VERSION
-        assert package.PY_VERSION
-        assert package.AUTHOR
-        assert package.AUTHOR_EMAIL
+        self.assertTrue(package.NAME)
+        self.assertTrue(package.VERSION)
+        self.assertTrue(package.PY_VERSION)
+        self.assertTrue(package.AUTHOR)
+        self.assertTrue(package.AUTHOR_EMAIL)
