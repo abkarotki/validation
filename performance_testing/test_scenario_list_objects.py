@@ -1,4 +1,4 @@
-"""Checking 'is value some string' validation performance."""
+"""Checking 'is value a list of dicts with the personal data' performance."""
 
 import re
 import typing as t
@@ -25,9 +25,9 @@ title_pattern = r"^[A-Z][a-z]+$"
 validation_validator = validation.ListValidator(
     item_validator=validation.DictValidator(
         name=vp.str_type_validator.clone()
-        & validation.StringRegexValidator(pattern=r"[A-Z][a-z]+"),
+        & validation.StringRegexValidator(pattern=title_pattern),
         surname=vp.str_type_validator.clone()
-        & validation.StringRegexValidator(pattern=r"[A-Z][a-z]+"),
+        & validation.StringRegexValidator(pattern=title_pattern),
         age=vp.int_type_validator.clone()
         & validation.NumericValidator(
             min=1,
@@ -40,16 +40,22 @@ validation_validator = validation.ListValidator(
 )
 
 
-class PydanticNestedModel(pydantic.BaseModel):
-    name: str = pydantic.Field(pattern=title_pattern)
-    surname: str = pydantic.Field(pattern=title_pattern)
-    age: int = pydantic.Field(ge=1, le=100)
+class PydanticPerson(t.TypedDict):
+    name: t.Annotated[
+        str, pydantic.StringConstraints(strict=True, pattern=title_pattern)
+    ]
+    surname: t.Annotated[
+        str, pydantic.StringConstraints(strict=True, pattern=title_pattern)
+    ]
+    age: t.Annotated[int, pydantic.Field(strict=True, ge=1, le=100)]
 
 
-class PydanticModel(pydantic.BaseModel):
-    value: list["PydanticNestedModel"] = pydantic.Field(
-        min_length=min_len, max_length=max_len
-    )
+pydantic_validator = pydantic.TypeAdapter(
+    t.Annotated[
+        list[PydanticPerson],
+        pydantic.Field(min_length=min_len, max_length=max_len),
+    ]
+)
 
 
 js_schema = {
@@ -61,6 +67,7 @@ js_schema = {
             "surname": {"type": "string", "pattern": title_pattern},
             "age": {"type": "integer", "minimum": 1, "maximum": 100},
         },
+        "required": ["name", "surname", "age"],
     },
     "minItems": min_len,
     "maxItems": max_len,
@@ -75,27 +82,45 @@ cerberus_validator = cerberus.Validator(
             "type": "list",
             "schema": {
                 "type": "dict",
+                "allow_unknown": True,
                 "schema": {
-                    "name": {"type": "string", "regex": title_pattern},
-                    "surname": {"type": "string", "regex": title_pattern},
-                    "age": {"type": "integer", "min": 1, "max": 100},
+                    "name": {
+                        "type": "string",
+                        "regex": title_pattern,
+                        "required": True,
+                    },
+                    "surname": {
+                        "type": "string",
+                        "regex": title_pattern,
+                        "required": True,
+                    },
+                    "age": {
+                        "type": "integer",
+                        "min": 1,
+                        "max": 100,
+                        "required": True,
+                    },
                 },
             },
             "minlength": min_len,
+            "maxlength": max_len,
         }
     }
 )
 
 
 class MarshmallowNestedSchema(marshmallow.Schema):
+    class Meta:
+        unknown = marshmallow.EXCLUDE
+
     name = marshmallow.fields.Str(
-        validate=marshmallow.validate.Regexp(title_pattern)
+        required=True, validate=marshmallow.validate.Regexp(title_pattern)
     )
     surname = marshmallow.fields.Str(
-        validate=marshmallow.validate.Regexp(title_pattern)
+        required=True, validate=marshmallow.validate.Regexp(title_pattern)
     )
     age = marshmallow.fields.Int(
-        validate=marshmallow.validate.Range(min=1, max=100)
+        required=True, validate=marshmallow.validate.Range(min=1, max=100)
     )
 
 
@@ -104,6 +129,10 @@ class MarshmallowSchema(marshmallow.Schema):
         marshmallow.fields.Nested(MarshmallowNestedSchema),
         validate=marshmallow.validate.Length(min=min_len, max=max_len),
     )
+
+
+# a schema is built once, like every other validator here
+marshmallow_schema = MarshmallowSchema()
 
 
 voluptuous_validator = voluptuous.Schema(
@@ -122,7 +151,8 @@ voluptuous_validator = voluptuous.Schema(
                     voluptuous.Required("age"): voluptuous.All(
                         int, voluptuous.Range(min=1, max=100)
                     ),
-                }
+                },
+                extra=voluptuous.ALLOW_EXTRA,
             )
         ],
     )
@@ -168,7 +198,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
 
     @staticmethod
     def pydantic_validator(value: t.Any):
-        PydanticModel(value=value)
+        pydantic_validator.validate_python(value)
 
     @staticmethod
     def jsonschema_validator(value: t.Any):
@@ -188,7 +218,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
 
     @staticmethod
     def marshmallow_validator(value: t.Any):
-        errors = MarshmallowSchema().validate({"value": value})
+        errors = marshmallow_schema.validate({"value": value})
         if errors:
             raise ValueError(errors["value"], value)
 
@@ -199,69 +229,15 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
     _valid_timings: "Timings" = Timings()
     _invalid_type_timings: "Timings" = Timings()
     _invalid_len_timings: "Timings" = Timings()
-    _invalid_regex_timings: "Timings" = Timings()
+    _invalid_item_timings: "Timings" = Timings()
 
     @classmethod
-    def render_report(cls) -> None:
-        row_data = cls._valid_timings
-        print(
-            cls.row_tmpl.format(
-                "valid list of dicts",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_type_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid type",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_len_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid length",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_regex_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid last item",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
+    def report_rows(cls) -> tuple[tuple[str, "Timings"], ...]:
+        return (
+            ("valid list of dicts", cls._valid_timings),
+            ("invalid type", cls._invalid_type_timings),
+            ("invalid length", cls._invalid_len_timings),
+            ("invalid last item", cls._invalid_item_timings),
         )
 
     def test_comparison_valid_flow(self):
@@ -297,7 +273,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
             {"name": "Adam", "surname": "Doe", "age": 123},  # last is invalid
         ]
         self._run_validators(
-            timings=self._invalid_regex_timings,
+            timings=self._invalid_item_timings,
             value=value,
             should_valid=False,
         )

@@ -28,10 +28,17 @@ validation_validator.conjoin(
 )
 
 
-class PydanticModel(pydantic.BaseModel):
-    value: str = pydantic.Field(
-        min_length=min_len, max_length=max_len, pattern=title_pattern
-    )
+pydantic_validator = pydantic.TypeAdapter(
+    t.Annotated[
+        str,
+        pydantic.StringConstraints(
+            strict=True,
+            min_length=min_len,
+            max_length=max_len,
+            pattern=title_pattern,
+        ),
+    ]
+)
 
 
 js_schema = {
@@ -65,6 +72,10 @@ class MarshmallowSchema(marshmallow.Schema):
     )
 
 
+# a schema is built once, like every other validator here
+marshmallow_schema = MarshmallowSchema()
+
+
 voluptuous_validator = voluptuous.Schema(
     voluptuous.All(
         str,
@@ -81,7 +92,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
     @staticmethod
     def python_func_validator(value: t.Any):
         if not isinstance(value, str):
-            raise ValueError("not a number", value)
+            raise ValueError("not a string", value)
         if not (min_len <= len(value) <= max_len):
             raise ValueError("Invalid value size", value)
         if not title_cre.match(value):
@@ -93,7 +104,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
 
     @staticmethod
     def pydantic_validator(value: t.Any):
-        PydanticModel(value=value)
+        pydantic_validator.validate_python(value)
 
     @staticmethod
     def jsonschema_validator(value: t.Any):
@@ -113,7 +124,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
 
     @staticmethod
     def marshmallow_validator(value: t.Any):
-        errors = MarshmallowSchema().validate({"value": value})
+        errors = marshmallow_schema.validate({"value": value})
         if errors:
             raise ValueError(errors["value"], value)
 
@@ -127,66 +138,12 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
     _invalid_regex_timings: "Timings" = Timings()
 
     @classmethod
-    def render_report(cls) -> None:
-        row_data = cls._valid_timings
-        print(
-            cls.row_tmpl.format(
-                "valid string",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_type_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid type",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_len_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid length",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_regex_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid regex",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
+    def report_rows(cls) -> tuple[tuple[str, "Timings"], ...]:
+        return (
+            ("valid string", cls._valid_timings),
+            ("invalid type", cls._invalid_type_timings),
+            ("invalid length", cls._invalid_len_timings),
+            ("invalid regex", cls._invalid_regex_timings),
         )
 
     def test_comparison_valid_flow(self):
