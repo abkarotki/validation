@@ -1,10 +1,10 @@
-Welcome to Validation documentation!
-====================================
+Validation
+==========
 
-Provides data validation functionality
+Composable data validators for Python.
 
 .. toctree::
-   :maxdepth: 1
+   :maxdepth: 2
 
    modules/validation
 

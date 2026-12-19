@@ -1,0 +1,168 @@
+# Reference
+
+Every public validator of `validation` and `validation.presets`: its
+constructor, what it checks and the error it raises. The API reference
+generated from the code is built by `make doc` into `docs/build/` (open
+`docs/build/index.html`).
+
+## Common rules
+
+- A validator is called with a value: `validator(value)`. It returns `None`
+  for a valid value and raises `ValueError` for an invalid one; the first
+  failure stops the check.
+- Every error is `ValueError(code, owner, value, *details)`: `code` is the
+  `ERR_CODE` of the validator class, `owner` the validator that raised it,
+  `value` the checked value, `details` the parameters of the check (listed
+  below). A validator of a structure puts the failed item, its key or index
+  and the inner error there: `(code, owner, item, key_or_index, inner_error)`.
+- `a & b`, `a | b` and `~a` return a new validator; `a.conjoin(...)`,
+  `a.disjoin(...)`, `a.invert()`, `a &= b` and `a |= b` change `a`. `clone()`
+  returns a deep copy that can be changed (a copy of a final validator is not
+  final). A final validator (`set_final()`, all the validators of
+  `validation.presets`) raises `RuntimeError` when one tries to change it.
+- A plain callable that raises `ValueError` is accepted wherever a validator
+  is, but it has no `clone()`, `explain()` or name.
+- Everything below is importable from `validation`, except the presets
+  (`validation.presets`), the builders (`validation.builders`) and
+  `TITLE`, `AUTHOR`, `VERSION` and the other module constants.
+
+## Validators of values
+
+### `NoneValidator()`
+
+- Valid: `None`. Code `NONE`, no details.
+
+### `TypesValidator(*types)`
+
+- Valid: an instance of one of `types` (`isinstance`). Code `TYPE`, details:
+  the tuple of the types.
+
+### `ValuesSetValidator(*values)`
+
+- Valid: a value equal to one of `values` (`in`). Code `VALUES`, details:
+  the tuple of the values.
+
+### `NumericValidator(min=None, is_min_included=False, max=None, is_max_included=False)`
+
+- Valid: a number within the range; a bound is excluded unless its
+  `is_*_included` is true. A bound that is `None` is not checked.
+- `AssertionError` when both bounds are `None` or `min > max`.
+- Code `RANGE`, details: `min`, `is_min_included`, `max`, `is_max_included`.
+- It does not check the type: `"x"` raises the `TypeError` of the comparison.
+
+### `SizeValidator(size)`
+
+- Valid: a value with `len(value) == size`. Code `SIZE`, details: the size.
+
+### `SizeRangeValidator(max, min=0)`
+
+- Valid: a value with `min <= len(value) <= max`. Note the order: the
+  maximum comes first. Code `SIZE_RANGE`, details: `min`, `max`.
+- `AssertionError` for a negative bound or `min > max`.
+
+### `StringRegexValidator(pattern)`
+
+- Valid: a string that `re.match` matches with `pattern`: the match is
+  anchored at the start only, so end the pattern with `$` to check the whole
+  string. Code `REGEX`, details: the pattern.
+
+## Validators of structures
+
+Each one checks the type first, then the size when it takes one, then the
+items.
+
+### `TupleValidator(*validators)`
+
+- Valid: a `tuple` of exactly `len(validators)` items; the item at a position
+  is checked by the validator at the same position.
+- Codes: `TYPE`, `SIZE`, `TUPLE_ITEM`.
+
+### `ListValidator(item_validator, size_validator=None)`
+
+- Valid: a `list` whose every item passes `item_validator`, and whose size
+  passes `size_validator` if it is given.
+- Codes: `TYPE`, those of the size validator, `COLLECTION_ITEM`.
+
+### `SetValidator(item_validator, size_validator=None)`
+
+- The same for a `set`.
+
+### `MapValidator(key_validator, value_validator, size_validator=None)`
+
+- Valid: a `dict` whose every key passes `key_validator` and every value
+  passes `value_validator`, and whose size passes `size_validator` if it is
+  given.
+- Codes: `TYPE`, those of the size validator, `MAP_KEY` (details: the key,
+  the inner error; the item is the key), `MAP_VALUE`.
+
+### `DictValidator(**validators)`
+
+- Valid: a `dict` whose value for every name passes its validator. A name the
+  dict lacks is checked as `None`, so an optional validator accepts a missing
+  field and any other one fails it. Names the validator does not list are not
+  checked.
+- Codes: `TYPE`, `DICT_ITEM`.
+
+## Presets
+
+`validation.presets` holds ready-made final validators (use `clone()` or `&`
+to extend one):
+
+| name | valid |
+|------|-------|
+| `none_validator` | `None` |
+| `bool_type_validator` | `bool` |
+| `int_type_validator` | `int` (a `bool` is an `int` too) |
+| `float_type_validator` | `float` |
+| `decimal_type_validator` | `decimal.Decimal` |
+| `str_type_validator` | `str` |
+| `date_type_validator` | `datetime.date` |
+| `time_type_validator` | `datetime.time` |
+| `datetime_type_validator` | `datetime.datetime` |
+| `tuple_type_validator` | `tuple` |
+| `list_type_validator` | `list` |
+| `set_type_validator` | `set` |
+| `dict_type_validator` | `dict` |
+| `opt_<name>_type_validator` | the same type, or `None`, for each of the types above except `none` |
+
+## Bases and the report
+
+### `BaseValueValidator`
+
+- The base of a validator of one check: implement `validate(value)`. See
+  [write a custom validator](how-to/custom-validators.md).
+
+### `BaseValidator`
+
+- Members:
+  - `ERR_CODE` and `rule_name`: the code and the rule name of the class;
+  - `named(name)`: a clone with its own rule name; `name`: the rule name of
+    the violations of the validator itself, `own_name`: the name set by
+    `named()` or `None`;
+  - `explain(err, visitor)`: the report of an error this validator raised;
+  - `describe(err)`: the text of an error of the own check;
+  - `clone()`, `conjoin()`, `disjoin()`, `invert()`, `set_final()`.
+- The codes `INVERTED` (`~`) and `ANY_OF` (`|`) are reserved. The error of
+  `|` is `("ANY_OF", owner, value, *errors)`: the first error is the one of the
+  `&` chain, the next ones are those of the alternatives in the order they were
+  added. The error of `~` is `("INVERTED", owner, value)`.
+
+### `ErrorVisitor[ResultType]`
+
+- The interface of a report format. The methods `leaf`, `inverted`, `any_of`,
+  `item`, `map_key` and `foreign` all raise `NotImplementedError` until
+  overridden. See [report errors](how-to/report-errors.md).
+
+### `explain_error(err, visitor, source, value=UNKNOWN)`
+
+- Decodes an inner error for a validator that holds other validators:
+  `source` is the validator that raised it (or a plain function) and `value`
+  the checked item. Returns what the visitor builds.
+
+### `validation.builders.ViolationBuilder` and `Violation`
+
+- `ViolationBuilder()` is an `ErrorVisitor[Violation]`. A `Violation` has the
+  fields `code`, `rule`, `message`, `path`, `value_type` and `alternatives`.
+  A failed key of a map ends the path with `"<key>"`.
+- An error of another shape gives the code `"FOREIGN"`; the rule is the
+  `name` of the source, or the `__name__` of a function, or `"unknown"`.
