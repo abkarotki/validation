@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## [0.7.0] - 2026-12-19
+### Added
+- Added `validation.contrib.builders.from_dataclass`, which builds a validator of a dict from a dataclass, and `OptionalKey` for the keys a dict may lack.
+- Typed the validators by the type of the value they accept (`BaseValidator[str]`, `ValidatorType[str]`), with `&` and `|` inferring the type both operands accept.
+
+### Changed
+- Made `DictValidator` fail a missing key by itself with the code `DICT_MISSING_KEY` instead of handing `None` to its validator.
+- Moved `Violation` and `ViolationBuilder` from `validation.builders` to `validation.contrib.errors`.
+
 ## [0.6.0] - 2026-12-19
 ### Added
 - Added `AllOfValidator`, `AnyOfValidator` and `NotValidator`, the nodes `&`, `|` and `~` build over shared operands, and made `&` and `|` work with a function on the left.
