@@ -5,8 +5,10 @@ __all__ = (
 
 import logging
 import pickle
+import re
 import typing as t
 
+from .errors import ValidationError, Violation
 from .interfaces import ValidatorInterface
 
 if t.TYPE_CHECKING:
@@ -18,16 +20,31 @@ logger = logging.getLogger(__name__)
 
 class BaseValidator(ValidatorInterface):
 
+    rule_name: str = "base"
+
+    _name: t.Optional[str] = None
     _conjoined: list["ValidatorType"]
     _disjoined: list["ValidatorType"]
     _is_direct: bool = True
     _is_final: bool = False
+
+    @classmethod
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if "rule_name" not in cls.__dict__:
+            name = re.sub(r"(?<!^)(?=[A-Z])", "_", cls.__name__).lower()
+            cls.rule_name = name.removesuffix("_validator")
 
     def __new__(cls, *args, **kwargs):
         instance = super().__new__(cls)
         instance._conjoined = []
         instance._disjoined = []
         return instance
+
+    @property
+    def name(self) -> str:
+        """The rule name of own violations."""
+        return self._name or self.rule_name
 
     def __call__(self, value: t.Any):
         try:
@@ -37,33 +54,13 @@ class BaseValidator(ValidatorInterface):
                 raise err
         else:
             if not self._is_direct:
-                raise ValueError("Inverted validator", self, value)
-
-    def _do_validate(self, value: t.Any):
-        try:
-            self._do_conjunctions_validate(value=value)
-        except ValueError as err:
-            if not self._disjoined:
-                raise
-            self._do_disjunctions_validate(value=value, error=err)
-
-    def _do_conjunctions_validate(self, value: t.Any):
-        for validator in self._conjoined:
-            try:
-                validator(value)
-            except ValueError as err:
-                raise err
-
-    def _do_disjunctions_validate(self, value: t.Any, error: ValueError):
-        errors_acc: list[ValueError] = [error]
-        for validator in self._disjoined:
-            try:
-                validator(value)
-            except ValueError as err:
-                errors_acc.append(err)
-            else:
-                return None
-        raise ValueError(*errors_acc)
+                raise ValidationError(
+                    Violation(
+                        rule=f"not_{self.name}",
+                        message="Inverted validator",
+                        value_type=type(value).__name__,
+                    )
+                )
 
     def __and__(self, other: "ValidatorType") -> t.Self:
         new = self.clone()
@@ -110,6 +107,18 @@ class BaseValidator(ValidatorInterface):
 
         return cloned
 
+    def named(self, name: str) -> t.Self:
+        """Returns a clone with the given rule name.
+
+        The name is the rule of the violations the validator raises itself:
+        its own check, the inversion (`not_<name>`) and the failure of all
+        alternatives of a disjunction. The violations of the members keep
+        their names.
+        """
+        new = self.clone()
+        new._name = name
+        return new
+
     def conjoin(self, *args: "ValidatorType"):
         self._check_is_final()
         self._conjoined.extend(args)
@@ -125,6 +134,43 @@ class BaseValidator(ValidatorInterface):
     def set_final(self):
         self._is_final = True
 
+    def _do_validate(self, value: t.Any):
+        try:
+            self._do_conjunctions_validate(value=value)
+        except ValueError as err:
+            if not self._disjoined:
+                raise
+            self._do_disjunctions_validate(value=value, error=err)
+
+    def _do_conjunctions_validate(self, value: t.Any):
+        for validator in self._conjoined:
+            try:
+                validator(value)
+            except ValidationError:
+                raise
+            except ValueError as err:
+                raise _to_error(validator, err, value) from err
+
+    def _do_disjunctions_validate(self, value: t.Any, error: ValueError):
+        violations: list[Violation] = [t.cast(ValidationError, error).violation]
+        for validator in self._disjoined:
+            try:
+                validator(value)
+            except ValidationError as err:
+                violations.append(err.violation)
+            except ValueError as err:
+                violations.append(_to_error(validator, err, value).violation)
+            else:
+                return None
+        raise ValidationError(
+            Violation(
+                rule=self._name or "any_of",
+                message="Value does not match any of the alternatives",
+                value_type=type(value).__name__,
+                alternatives=tuple(violations),
+            )
+        )
+
     def _check_is_final(self):
         if self._is_final:
             logger.error("%r is final. modification is forbidden.", self)
@@ -139,3 +185,30 @@ class BaseValueValidator(BaseValidator):
 
     def validate(self, value: t.Any):
         raise NotImplementedError(f"{self.__class__}.validate")
+
+    def fail(self, value: t.Any, message: str) -> t.NoReturn:
+        raise ValidationError(
+            Violation(
+                rule=self.name,
+                message=message,
+                value_type=type(value).__name__,
+            )
+        )
+
+
+def _to_error(
+    validator: "ValidatorType", err: ValueError, value: t.Any
+) -> ValidationError:
+    """Wraps a plain ValueError of a validator or a function."""
+    owner = getattr(validator, "__self__", None)
+    if isinstance(owner, BaseValidator):
+        rule = owner.name
+    else:
+        rule = getattr(validator, "__name__", type(validator).__name__)
+    return ValidationError(
+        Violation(
+            rule=rule,
+            message=str(err.args[0]) if err.args else "",
+            value_type=type(value).__name__,
+        )
+    )

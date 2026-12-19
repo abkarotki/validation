@@ -3,6 +3,7 @@ from unittest import TestCase
 
 from validation import (
     NumericValidator,
+    ValidationError,
 )
 
 if t.TYPE_CHECKING:
@@ -15,43 +16,36 @@ class NumericValidatorTestCase(TestCase):
         v(1.0)
         v(9.99)
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(10.0)
         err = err_cm.exception
-        assert err.args[0] == "Value is not in range"
-        assert err.args[1] == v
-        assert err.args[2] == 10.0
-        assert err.args[3] == 1.0
-        assert err.args[4] is True
-        assert err.args[5] == 10.0
-        assert err.args[6] is False
+        self.assertEqual(err.violation.rule, "range")
+        self.assertTrue(err.violation.message)
+        self.assertEqual(err.violation.value_type, "float")
+        self.assertEqual(err.violation.path, ())
 
         iv = ~v
         iv(0)
         iv(10.0)
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             iv(5.0)
         err = err_cm.exception
-        assert err.args[0] == "Inverted validator"
-        assert err.args[1] == iv
-        assert err.args[2] == 5.0
+        self.assertEqual(err.violation.rule, "not_range")
+        self.assertEqual(err.violation.message, "Inverted validator")
+        self.assertEqual(err.violation.value_type, "float")
 
     def test_basic_flow_open_closed_flow(self):
         v = NumericValidator[float](min=1.0, max=10.0, is_max_included=True)
         v(1.11)
         v(10.0)
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(1.0)
         err = err_cm.exception
-        assert err.args[0] == "Value is not in range"
-        assert err.args[1] == v
-        assert err.args[2] == 1.0
-        assert err.args[3] == 1.0
-        assert err.args[4] is False
-        assert err.args[5] == 10.0
-        assert err.args[6] is True
+        self.assertEqual(err.violation.rule, "range")
+        self.assertTrue(err.violation.message)
+        self.assertEqual(err.violation.value_type, "float")
 
         with self.assertRaises(ValueError):
             v(12.0)

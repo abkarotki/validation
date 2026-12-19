@@ -14,6 +14,8 @@ NumericTypeVar = t.TypeVar(
 
 
 class NumericValidator(BaseValueValidator, t.Generic[NumericTypeVar]):
+    rule_name = "range"
+
     def __init__(
         self,
         min: t.Optional[NumericTypeVar] = None,
@@ -49,12 +51,8 @@ class NumericValidator(BaseValueValidator, t.Generic[NumericTypeVar]):
                     self.raise_error(value)
 
     def raise_error(self, value: t.Any):
-        raise ValueError(
-            "Value is not in range",
-            self,
-            value,
-            self._min,
-            self._is_min_included,
-            self._max,
-            self._is_max_included,
-        )
+        left = "[" if self._is_min_included else "("
+        right = "]" if self._is_max_included else ")"
+        low = "-inf" if self._min is None else self._min
+        high = "inf" if self._max is None else self._max
+        self.fail(value, f"Value is not in range {left}{low}, {high}{right}")

@@ -14,8 +14,9 @@ import typing as t
 
 import validation.presets as vp
 
-from .base import BaseValidator, BaseValueValidator
+from .base import BaseValidator, BaseValueValidator, _to_error
 from .common import SizeValidator
+from .errors import ValidationError
 from .interfaces import ValidatorType
 
 if t.TYPE_CHECKING:
@@ -36,10 +37,13 @@ class TupleValueValidator(BaseValueValidator):
         ):
             try:
                 _validator(_item)
+            except ValidationError as err:
+                err.prefix(_ind)
+                raise
             except ValueError as err:
-                raise ValueError(
-                    "Invalid tuple item", self, _item, _ind, err
-                ) from err
+                new = _to_error(_validator, err, _item)
+                new.prefix(_ind)
+                raise new from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -80,10 +84,13 @@ class CollectionItemsValidator(BaseValueValidator):
         for _ind, _item in enumerate(value):
             try:
                 self.validator(_item)
+            except ValidationError as err:
+                err.prefix(_ind)
+                raise
             except ValueError as err:
-                raise ValueError(
-                    "Invalid collection item", self, _item, _ind, err
-                ) from err
+                new = _to_error(self.validator, err, _item)
+                new.prefix(_ind)
+                raise new from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -167,11 +174,24 @@ class MapItemsValidator(BaseValueValidator):
         for _key, _value in value.items():
             try:
                 self.key_validator(_key)
-                self.value_validator(_value)
+            except ValidationError as err:
+                err.prefix("<key>")
+                err.prefix(_key)
+                raise
             except ValueError as err:
-                raise ValueError(
-                    "Invalid map item", self, _value, _key, err
-                ) from err
+                new = _to_error(self.key_validator, err, _key)
+                new.prefix("<key>")
+                new.prefix(_key)
+                raise new from err
+            try:
+                self.value_validator(_value)
+            except ValidationError as err:
+                err.prefix(_key)
+                raise
+            except ValueError as err:
+                new = _to_error(self.value_validator, err, _value)
+                new.prefix(_key)
+                raise new from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -235,10 +255,13 @@ class DictValueValidator(BaseValueValidator):
             _key_value = value.get(_key)
             try:
                 _validator(_key_value)
+            except ValidationError as err:
+                err.prefix(_key)
+                raise
             except ValueError as err:
-                raise ValueError(
-                    "Invalid dict item", self, _key_value, _key, err
-                ) from err
+                new = _to_error(_validator, err, _key_value)
+                new.prefix(_key)
+                raise new from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()

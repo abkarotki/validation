@@ -177,40 +177,69 @@ person_data_validator({"name": "John", "surname": "smith", "age": 18})  # error.
 ```
 And so on...
 
+### Errors
+A failed check raises `ValidationError`, a subclass of `ValueError`, so
+`except ValueError` still works. The first failure stops the check. The error
+holds one `Violation` (`err.violation`):
+
+- `rule`: the name of the rule (`type`, `size`, `size_range`, `range`,
+  `regex`, `values`, `none`, `any_of`, `not_<rule>` for an inverted one, or
+  the name of a user function);
+- `message`: a human-readable text;
+- `path`: the keys and indexes to the failed item, outermost first; a failed
+  map key ends with `"<key>"`;
+- `value_type`: the type name of the value. The value itself is never kept
+  in the violation;
+- `alternatives`: the violations of every variant of a failed `|`.
+
+```python
+from validation import DictValidator, ListValidator, ValidationError
+from validation import SizeValidator, StringRegexValidator
+import validation.presets as vp
+
+v = DictValidator(
+    tags=ListValidator(vp.str_type_validator & StringRegexValidator(r"^[a-z]+$"))
+)
+try:
+    v({"tags": ["ok", "BAD"]})
+except ValidationError as err:
+    print(err)  # tags.1: Value does not match with regex pattern '^[a-z]+$' [regex]
+    print(err.violation.path)  # ("tags", 1)
+
+length = SizeValidator(3).named("length")  # a clone with its own rule name
+```
+A plain `ValueError` raised by a function in a combination becomes a
+violation with the function name as the rule.
+
 ### Development custom validators
 The package provides a base class for creating custom validators: `BaseValueValidator`.
-Need to inherit it and implement the `validate` method. The method should raise `ValueError` if the value is invalid.
+Need to inherit it and implement the `validate` method. The method should call
+`self.fail(value, message)` if the value is invalid: it raises a `ValidationError`
+whose rule is the `rule_name` of the class (the class name in snake_case without
+`_validator` by default; set the class attribute `rule_name` to change it).
 For example:
 ```python
 from validation import BaseValueValidator
 
 class HelloWorldValidator(BaseValueValidator):
+    rule_name = "hello_world"
     _words = ("hello", "world")
 
     def validate(self, value: str):
         lowered_value = value.lower()
         for w in self._words:
             if w not in lowered_value:
-                raise ValueError(
-                    "Value does not contain required words", self, value, self._words
-                )
+                self.fail(value, f"Value does not contain {w!r}")
 
 hw_validator = HelloWorldValidator()
 hw_validator("Hello, the greatest World!")  # ok
-hw_validator("Goodbye, world")  # error
+hw_validator("Goodbye, world")  # ValidationError, rule "hello_world"
 ```
-NB: The library is basic. It doesn't provide any predefined error classes.
-It just uses `ValueError` for validation failures. 
-So, it will be a good idea to raise `ValueError` exceptions in yours custom validators with the following data:
-```
-raise ValueError(
-    "<message>",
-    <validator>,
-    <invalid_value>,
-    *<additional_data>,...
-)
-```
-Following the rule allows parsing these validation errors in the generic way in the future.
+A plain `ValueError` raised by `validate` (or by a function used as a
+validator) is still accepted and wrapped into a `ValidationError`: the rule is
+the name of the function or the class and the message is the first argument.
+The original error stays chained as `__cause__`, so it may carry the value
+into a log if you put it in the arguments: prefer `self.fail`.
 
 ### Validators combinations
 The package also provides functionality for combining validators into one.
