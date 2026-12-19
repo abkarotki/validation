@@ -17,42 +17,29 @@ class InterfacesTestCase(TestCase):
         with self.assertRaises(NotImplementedError):
             self.tst_obj(None)
 
-    def test_clone(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.clone()
-
-    def test_conjoin(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.conjoin(ValidatorInterface())
-
-    def test_disjoin(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.disjoin(ValidatorInterface())
-
-    def test_invert(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.invert()
-
-    def test_set_final(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj.set_final()
-
     def test___and__(self):
         with self.assertRaises(NotImplementedError):
             self.tst_obj & ValidatorInterface()
-
-    def test___iand__(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj &= ValidatorInterface()
 
     def test___or__(self):
         with self.assertRaises(NotImplementedError):
             self.tst_obj | ValidatorInterface()
 
-    def test___ior__(self):
-        with self.assertRaises(NotImplementedError):
-            self.tst_obj |= ValidatorInterface()
-
     def test___invert__(self):
         with self.assertRaises(NotImplementedError):
             ~self.tst_obj
+
+    def test_the_mutators_are_not_part_of_the_interface(self):
+        removed = (
+            "clone",
+            "conjoin",
+            "disjoin",
+            "invert",
+            "set_final",
+            "__iand__",
+            "__ior__",
+        )
+
+        present = [n for n in removed if hasattr(ValidatorInterface, n)]
+
+        self.assertEqual(present, [])

@@ -1,6 +1,7 @@
 import typing as t
 from unittest import TestCase
 
+import validation
 import validation.presets as vp
 from validation import (
     BaseValueValidator,
@@ -15,6 +16,7 @@ from validation import (
     TupleValidator,
     ValuesSetValidator,
 )
+from validation.builders import ViolationBuilder
 from validation.structural import (
     CollectionItemsValidator,
     DictValueValidator,
@@ -68,16 +70,27 @@ class TupleValidatorTestCase(TestCase):
 
     def test_extension(self):
         v = TupleValidator(
-            vp.bool_type_validator, vp.int_type_validator, vp.str_type_validator
+            vp.bool_type_validator,
+            vp.int_type_validator & NumericValidator(min=1, max=10),
+            vp.str_type_validator & StringRegexValidator(pattern=r"[a-z]+"),
         )
-        v = v.clone()
-        v.items_validators[1].conjoin(NumericValidator(min=1, max=10))
-        v.items_validators[2].conjoin(StringRegexValidator(pattern=r"[a-z]+"))
 
         v((True, 5, "valid"))
 
         with self.assertRaises(ValueError):
             v((True, 0, "INVALID"))
+
+    def test_the_members_are_the_type_the_size_and_the_items(self):
+        v = TupleValidator(vp.bool_type_validator, vp.int_type_validator)
+
+        self.assertIsInstance(v, validation.AllOfValidator)
+        self.assertIsInstance(v._members, tuple)
+        self.assertEqual(len(v._members), 3)
+        self.assertIs(v._members[0], vp.tuple_type_validator)
+        self.assertIsInstance(v._members[1], SizeValidator)
+        self.assertIsInstance(v._members[2], TupleValueValidator)
+        self.assertIs(v.items_validators[0], vp.bool_type_validator)
+        self.assertIs(v.items_validators[1], vp.int_type_validator)
 
 
 class ListValidatorTestCase(TestCase):
@@ -130,10 +143,12 @@ class ListValidatorTestCase(TestCase):
             iv([1, 2, 3])
 
     def test_extension(self):
-        v = ListValidator(item_validator=vp.float_type_validator)
-        v = v.clone()
-        v.conjoin(SizeRangeValidator(min=3, max=5))
-        v.item_validator.conjoin(NumericValidator(min=1.0, max=10.0))
+        base = ListValidator(
+            item_validator=vp.float_type_validator
+            & NumericValidator(min=1.0, max=10.0)
+        )
+        v = base & SizeRangeValidator(min=3, max=5)
+
         v([1.1, 2.2, 3.3])
 
         with self.assertRaises(ValueError):
@@ -141,6 +156,48 @@ class ListValidatorTestCase(TestCase):
 
         with self.assertRaises(ValueError):
             v([1.1, 2.2, 11.0])
+
+    def test_extending_a_list_validator_leaves_it_unchanged(self):
+        base = ListValidator(item_validator=vp.float_type_validator)
+        members = base._members
+
+        v = base & SizeRangeValidator(min=3, max=5)
+
+        self.assertIs(v._members[0], base)
+        self.assertEqual(len(v._members), 2)
+        self.assertEqual(base._members, members)
+        base([1.1])
+        with self.assertRaises(ValueError):
+            v([1.1])
+
+    def test_the_members_are_the_type_the_size_and_the_items(self):
+        item = vp.int_type_validator
+        size = SizeValidator(size=3)
+
+        plain = ListValidator(item_validator=item)
+        sized = ListValidator(item_validator=item, size_validator=size)
+
+        self.assertIsInstance(plain, validation.AllOfValidator)
+        self.assertIsInstance(plain._members, tuple)
+        self.assertEqual(len(plain._members), 2)
+        self.assertIs(plain._members[0], vp.list_type_validator)
+        self.assertIs(plain.item_validator, item)
+        self.assertEqual(len(sized._members), 3)
+        self.assertIs(sized.size_validator, size)
+        self.assertIs(sized.item_validator, item)
+
+    def test_named_is_a_list_validator_sharing_the_members(self):
+        base = ListValidator(item_validator=vp.int_type_validator)
+
+        named = base.named("ints")
+
+        self.assertIsNot(named, base)
+        self.assertIsInstance(named, ListValidator)
+        self.assertIs(named.item_validator, base.item_validator)
+        self.assertEqual(named._members, base._members)
+        named([1])
+        with self.assertRaises(ValueError):
+            named(["x"])
 
 
 class SetValidatorTestCase(TestCase):
@@ -169,6 +226,21 @@ class SetValidatorTestCase(TestCase):
 
         with self.assertRaises(ValueError):
             v({1, 2})
+
+    def test_the_members_are_the_type_the_size_and_the_items(self):
+        item = vp.int_type_validator
+        size = SizeValidator(size=3)
+
+        plain = SetValidator(item_validator=item)
+        sized = SetValidator(item_validator=item, size_validator=size)
+
+        self.assertIsInstance(plain, validation.AllOfValidator)
+        self.assertEqual(len(plain._members), 2)
+        self.assertIs(plain._members[0], vp.set_type_validator)
+        self.assertIs(plain.item_validator, item)
+        self.assertEqual(len(sized._members), 3)
+        self.assertIs(sized.size_validator, size)
+        self.assertIs(sized.item_validator, item)
 
 
 class MapValidatorTestCase(TestCase):
@@ -244,13 +316,12 @@ class MapValidatorTestCase(TestCase):
 
     def test_extension(self):
         v = MapValidator(
-            key_validator=vp.str_type_validator,
-            value_validator=vp.float_type_validator,
-        )
-        v = v.clone()
-        v &= SizeRangeValidator(min=2, max=3)
-        v.key_validator.conjoin(StringRegexValidator(pattern=r"[a-z]+"))
-        v.value_validator.conjoin(NumericValidator(min=5.0, max=10.0))
+            key_validator=vp.str_type_validator
+            & StringRegexValidator(pattern=r"[a-z]+"),
+            value_validator=vp.float_type_validator
+            & NumericValidator(min=5.0, max=10.0),
+        ) & SizeRangeValidator(min=2, max=3)
+
         v({"a": 5.5, "b": 7.7})
 
         with self.assertRaises(ValueError):
@@ -258,6 +329,24 @@ class MapValidatorTestCase(TestCase):
 
         with self.assertRaises(ValueError):
             v({"a": 7.7, "b": 11.0})
+
+    def test_the_members_are_the_type_the_size_and_the_items(self):
+        key = vp.str_type_validator
+        value = vp.int_type_validator
+        size = SizeValidator(size=2)
+
+        plain = MapValidator(key_validator=key, value_validator=value)
+        sized = MapValidator(key, value, size_validator=size)
+
+        self.assertIsInstance(plain, validation.AllOfValidator)
+        self.assertEqual(len(plain._members), 2)
+        self.assertIs(plain._members[0], vp.dict_type_validator)
+        self.assertIs(plain.key_validator, key)
+        self.assertIs(plain.value_validator, value)
+        self.assertEqual(len(sized._members), 3)
+        self.assertIs(sized.size_validator, size)
+        self.assertIs(sized.key_validator, key)
+        self.assertIs(sized.value_validator, value)
 
 
 class DictValidatorTestCase(TestCase):
@@ -302,17 +391,60 @@ class DictValidatorTestCase(TestCase):
     def test_extension(self):
         name_validator = StringRegexValidator(pattern=r"[A-Z][a-z]+")
         v = DictValidator(
-            name=vp.str_type_validator,
-            surname=vp.str_type_validator,
+            name=vp.str_type_validator & name_validator,
+            surname=vp.str_type_validator & name_validator,
         )
-        v = v.clone()
-        v.items_validators["name"].conjoin(name_validator)
-        v.items_validators["surname"].conjoin(name_validator)
 
         v({"name": "John", "surname": "Doe"})
 
         with self.assertRaises(ValueError):
             v({"name": "Adam", "surname": "smith"})
+
+    def test_the_members_are_the_type_and_the_items(self):
+        v = DictValidator(a=vp.int_type_validator)
+
+        self.assertIsInstance(v, validation.AllOfValidator)
+        self.assertIsInstance(v._members, tuple)
+        self.assertEqual(len(v._members), 2)
+        self.assertIs(v._members[0], vp.dict_type_validator)
+        self.assertIsInstance(v._members[1], DictValueValidator)
+        self.assertIs(v.items_validators["a"], vp.int_type_validator)
+
+    def test_the_items_validators_are_read_only(self):
+        v = DictValidator(a=vp.int_type_validator)
+        items = t.cast(t.Any, v.items_validators)
+
+        with self.assertRaises(TypeError):
+            items["b"] = vp.str_type_validator
+        with self.assertRaises(TypeError):
+            del items["a"]
+
+        self.assertEqual(list(v.items_validators), ["a"])
+        v({"a": 1})
+        with self.assertRaises(ValueError):
+            v({"a": "x"})
+
+    def test_the_items_validators_of_a_value_validator_are_read_only(self):
+        v = DictValueValidator(a=vp.int_type_validator)
+        items = t.cast(t.Any, v.items_validators)
+
+        with self.assertRaises(TypeError):
+            items["b"] = vp.str_type_validator
+
+        self.assertEqual(list(v.items_validators), ["a"])
+
+    def test_the_items_validators_are_a_copy_of_the_given_ones(self):
+        given: dict[str, t.Any] = {"a": vp.int_type_validator}
+        v = DictValueValidator(**given)
+
+        given["b"] = vp.str_type_validator
+        given["a"] = vp.str_type_validator
+
+        self.assertEqual(list(v.items_validators), ["a"])
+        self.assertIs(v.items_validators["a"], vp.int_type_validator)
+        v({"a": 1})
+        with self.assertRaises(ValueError):
+            v({"a": "x"})
 
 
 PLAIN_ERROR = ValueError("plain message")
@@ -449,3 +581,25 @@ class FunctionErrorsInStructuresTestCase(TestCase):
             v([1])
 
         self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)
+
+    def test_a_structural_validator_keeps_its_own_rule_name(self):
+        i = vp.int_type_validator
+        for expected, v in (
+            ("list", ListValidator(i)),
+            ("tuple", TupleValidator(i)),
+            ("set", SetValidator(i)),
+            ("map", MapValidator(i, i)),
+            ("dict", DictValidator(a=i)),
+        ):
+            with self.subTest(name=expected):
+                self.assertEqual(v.name, expected)
+
+    def test_a_foreign_error_in_a_list_size_function_is_rule_list(self):
+        v = ListValidator(vp.int_type_validator, raising_plain)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v([1])
+        violation = v.explain(err_cm.exception, ViolationBuilder())
+
+        self.assertEqual(violation.code, "FOREIGN")
+        self.assertEqual(violation.rule, "list")

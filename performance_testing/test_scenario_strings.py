@@ -21,8 +21,8 @@ min_len = 4
 max_len = 6
 title_pattern = r"^[A-Z][a-z]+$"
 
-validation_validator = vp.str_type_validator.clone()
-validation_validator.conjoin(
+validation_validator = validation.AllOfValidator(
+    vp.str_type_validator,
     validation.SizeRangeValidator(min=min_len, max=max_len),
     validation.StringRegexValidator(pattern=title_pattern),
 )

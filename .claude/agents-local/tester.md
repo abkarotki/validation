@@ -9,8 +9,10 @@ of this repository:
   `tests/test_<module>.py`.
 - A validator reports failure by raising; the test checks the exception
   type and that a valid value passes with no exception.
-- Combinators (`&`, `|`, `~`, `conjoin`, `disjoin`, `invert`) get a case
-  each on a valid and an invalid value, and a case on `set_final`.
+- Combinators (`&`, `|`, `~` and the nodes `AllOfValidator`,
+  `AnyOfValidator`, `NotValidator`) get a case each on a valid and an
+  invalid value; validators are immutable, so a case also checks that the
+  operands are unchanged after combining.
 - Targets: `make test`; one module
   `uv run python -m unittest tests.test_<module>`.
 

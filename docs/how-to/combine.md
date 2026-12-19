@@ -19,23 +19,34 @@ not_a_string = ~vp.str_type_validator
 value = (vp.int_type_validator & count) | ~vp.none_validator
 ```
 
+The operators follow Python's precedence: `~` binds tighter than `&`, and
+`&` tighter than `|`. `~a & b` is `(~a) & b`, and `(a | b) & c` checks `c`
+after either of `a` and `b`.
+
 `&`, `|` and `~` return a new validator and leave their operands as they
-are. The explicit methods do the same on the validator itself:
+are: a validator never changes after it is built, the validators of
+`validation.presets` included. They build small nodes (`AllOfValidator`,
+`AnyOfValidator`, `NotValidator`) that hold the operands themselves, not
+copies, so one validator can sit in any number of combinations.
 
-- `v.conjoin(a, b)`: add `a` and `b` as `AND`.
-- `v.disjoin(a, b)`: add `a` and `b` as `OR`.
-- `v.invert()`: turn `v` into its `NOT`.
-
-and so do `&=` and `|=`. Take a `clone()` first when the original must stay
-as it is; the validators of `validation.presets` are final and refuse to be
-changed:
+To give a long chain at once, pass every item to the constructor instead of
+combining them one by one:
 
 ```python
-opt_number = vp.none_validator.clone()
-opt_number.disjoin(vp.int_type_validator, vp.float_type_validator)
+from validation import AllOfValidator, AnyOfValidator
+
+opt_number = AnyOfValidator(
+    vp.none_validator, vp.int_type_validator, vp.float_type_validator
+)
+strict_count = AllOfValidator(
+    vp.int_type_validator,
+    NumericValidator(min=0, is_min_included=True),
+    NumericValidator(max=100),
+)
 
 opt_number(None)  # valid
 opt_number(3.14)  # valid
+strict_count(42)  # valid
 ```
 
 A plain function is a member too, as long as it raises `ValueError`:
@@ -51,13 +62,16 @@ titled = SizeRangeValidator(20, min=1) & is_titled
 titled("Adam")  # valid
 ```
 
+The function may stand on either side: `is_titled & vp.str_type_validator`
+works too, and the function runs first.
+
 ## The order of the checks
 
 `a & b & c | d | e` is applied like this:
 
-1. `a`, `b` and `c` run in the order they were added. If all pass, the
+1. `a`, `b` and `c` run in the order they are written. If all pass, the
    value is valid and `d` and `e` are never looked at.
-2. If one of them fails, `d` and `e` run in the order they were added. The
+2. If one of them fails, `d` and `e` run in the order they are written. The
    first one that passes makes the value valid.
 3. If none passes, the validator raises one error that holds the failures
    of every try.
