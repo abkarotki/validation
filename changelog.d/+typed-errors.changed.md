@@ -1,2 +1,1 @@
-Changed the format of validation errors: `args` no longer hold validators and values but a single `Violation`; `ValidationError` is still a `ValueError` (pre-alpha, breaking).
-Changed the cost of violations: in the fast mode they cost about 1.3 to 1.6 times more to create on invalid data in the performance comparison; valid data is unchanged.
+Changed the form of the errors in `args`: `(code, owner, value, *details)`. The code replaces the text for every error (leaves, inversion, structures). A disjunction error carries an owner as the second item (`("ANY_OF", self, value, *errors)`), and a failed map key has a code of its own and now carries the key as the failing item, not the map value (pre-alpha, breaking).

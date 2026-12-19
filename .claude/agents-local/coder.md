@@ -4,8 +4,9 @@ Besides the rules of the Python libraries of the kit, below:
 
 - A public class is in the `__all__` of its module and in the import and
   the `__all__` of `validation/__init__.py`.
-- Docs of a change: a line under `[Unreleased]` in `CHANGELOG.md`, the
-  README for consumers when the API changes.
+- Docs of a change: a fragment in `changelog.d/` (an empty
+  `+<slug>.misc.md` for an internal change), the README for consumers
+  when the API changes.
 - Targets: `make format`, then `make check`. Coverage stays at or
   above 95%.
 
@@ -22,3 +23,5 @@ Rules of the kit for Python libraries:
   outer_field,static_method,class_method,__new__,__init__,__post_init__,
   property_method,magic_method,method,private_method` (as one value, no
   spaces): its default puts the class methods below `__init__`.
+- Type parameters are named after what fills them (`ResultType`,
+  `EntityType`, `**ConstructorParams`), never `T`, `T1`, `R`, `V`, `P`.

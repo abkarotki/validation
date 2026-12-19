@@ -37,3 +37,5 @@ Rules of the kit for Python libraries:
   `# type: ignore` to silence it without the reason beside it.
 - One test file a module: `<package>/<module>.py` is
   `tests/test_<module>.py`; the name of a test tells the behaviour.
+- Type parameters are named after what fills them (`ResultType`,
+  `EntityType`, `**ConstructorParams`), never `T`, `T1`, `R`, `V`, `P`.

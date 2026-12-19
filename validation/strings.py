@@ -10,15 +10,14 @@ if t.TYPE_CHECKING:
 
 
 class StringRegexValidator(BaseValueValidator):
-    rule_name = "regex"
+    ERR_CODE = "REGEX"
 
     def __init__(self, pattern: str):
         self._cre = re.compile(pattern)
 
     def validate(self, value: str):
         if self._cre.match(value) is None:
-            self.fail(
-                value,
-                "Value does not match with regex pattern "
-                f"{self._cre.pattern!r}",
-            )
+            raise ValueError(self.ERR_CODE, self, value, self._cre.pattern)
+
+    def describe(self, err: ValueError) -> str:
+        return f"Value does not match with regex pattern {self._cre.pattern!r}"

@@ -14,9 +14,9 @@ import typing as t
 
 import validation.presets as vp
 
-from .base import BaseValidator, BaseValueValidator, _to_error
+from .base import BaseValidator, BaseValueValidator, explain_error
 from .common import SizeValidator
-from .errors import ValidationError
+from .errors import ErrorVisitor, ResultType
 from .interfaces import ValidatorType
 
 if t.TYPE_CHECKING:
@@ -24,6 +24,8 @@ if t.TYPE_CHECKING:
 
 
 class TupleValueValidator(BaseValueValidator):
+    ERR_CODE = "TUPLE_ITEM"
+
     def __init__(self, *args: "ValidatorType"):
         self._items_validators = args
 
@@ -37,13 +39,8 @@ class TupleValueValidator(BaseValueValidator):
         ):
             try:
                 _validator(_item)
-            except ValidationError as err:
-                err.prefix(_ind)
-                raise
             except ValueError as err:
-                new = _to_error(_validator, err, _item)
-                new.prefix(_ind)
-                raise new from err
+                raise ValueError(self.ERR_CODE, self, _item, _ind, err) from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -55,6 +52,16 @@ class TupleValueValidator(BaseValueValidator):
                 cloned_items_validators.append(_v)
         cloned._items_validators = tuple(cloned_items_validators)
         return cloned
+
+    def _accept_own(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        _, _, item, ind, inner = err.args
+        return visitor.item(
+            self,
+            ind,
+            explain_error(inner, visitor, self.items_validators[ind], item),
+        )
 
 
 class TupleValidator(BaseValidator):
@@ -73,6 +80,8 @@ class TupleValidator(BaseValidator):
 
 
 class CollectionItemsValidator(BaseValueValidator):
+    ERR_CODE = "COLLECTION_ITEM"
+
     def __init__(self, validator: "ValidatorType"):
         self._validator = validator
 
@@ -84,19 +93,22 @@ class CollectionItemsValidator(BaseValueValidator):
         for _ind, _item in enumerate(value):
             try:
                 self.validator(_item)
-            except ValidationError as err:
-                err.prefix(_ind)
-                raise
             except ValueError as err:
-                new = _to_error(self.validator, err, _item)
-                new.prefix(_ind)
-                raise new from err
+                raise ValueError(self.ERR_CODE, self, _item, _ind, err) from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
         if isinstance(cloned.validator, BaseValidator):
             cloned._validator = cloned.validator.clone()
         return cloned
+
+    def _accept_own(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        _, _, item, ind, inner = err.args
+        return visitor.item(
+            self, ind, explain_error(inner, visitor, self.validator, item)
+        )
 
 
 class ListValidator(BaseValidator):
@@ -156,6 +168,9 @@ class SetValidator(BaseValidator):
 
 
 class MapItemsValidator(BaseValueValidator):
+    ERR_CODE = "MAP_VALUE"
+    ERR_MAP_KEY = "MAP_KEY"
+
     def __init__(
         self, key_validator: "ValidatorType", value_validator: "ValidatorType"
     ):
@@ -174,24 +189,16 @@ class MapItemsValidator(BaseValueValidator):
         for _key, _value in value.items():
             try:
                 self.key_validator(_key)
-            except ValidationError as err:
-                err.prefix("<key>")
-                err.prefix(_key)
-                raise
             except ValueError as err:
-                new = _to_error(self.key_validator, err, _key)
-                new.prefix("<key>")
-                new.prefix(_key)
-                raise new from err
+                raise ValueError(
+                    self.ERR_MAP_KEY, self, _key, _key, err
+                ) from err
             try:
                 self.value_validator(_value)
-            except ValidationError as err:
-                err.prefix(_key)
-                raise
             except ValueError as err:
-                new = _to_error(self.value_validator, err, _value)
-                new.prefix(_key)
-                raise new from err
+                raise ValueError(
+                    self.ERR_CODE, self, _value, _key, err
+                ) from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -200,6 +207,22 @@ class MapItemsValidator(BaseValueValidator):
         if isinstance(cloned.value_validator, BaseValidator):
             cloned._value_validator = cloned.value_validator.clone()
         return cloned
+
+    def _accept_own(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        code, _, item, key, inner = err.args
+        if code == self.ERR_MAP_KEY:
+            return visitor.map_key(
+                self,
+                key,
+                explain_error(inner, visitor, self.key_validator, item),
+            )
+        return visitor.item(
+            self,
+            key,
+            explain_error(inner, visitor, self.value_validator, item),
+        )
 
 
 class MapValidator(BaseValidator):
@@ -242,6 +265,8 @@ class MapValidator(BaseValidator):
 
 
 class DictValueValidator(BaseValueValidator):
+    ERR_CODE = "DICT_ITEM"
+
     def __init__(self, **kwargs: "ValidatorType"):
         # TODO2: use a read-only dict
         self._items_validators = kwargs
@@ -255,13 +280,10 @@ class DictValueValidator(BaseValueValidator):
             _key_value = value.get(_key)
             try:
                 _validator(_key_value)
-            except ValidationError as err:
-                err.prefix(_key)
-                raise
             except ValueError as err:
-                new = _to_error(_validator, err, _key_value)
-                new.prefix(_key)
-                raise new from err
+                raise ValueError(
+                    self.ERR_CODE, self, _key_value, _key, err
+                ) from err
 
     def clone(self) -> t.Self:
         cloned: t.Self = super().clone()
@@ -273,6 +295,16 @@ class DictValueValidator(BaseValueValidator):
                 cloned_items_validators[_k] = _v
         cloned._items_validators = cloned_items_validators
         return cloned
+
+    def _accept_own(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        _, _, item, key, inner = err.args
+        return visitor.item(
+            self,
+            key,
+            explain_error(inner, visitor, self.items_validators[key], item),
+        )
 
 
 class DictValidator(BaseValidator):

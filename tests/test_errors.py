@@ -1,572 +1,400 @@
-import pickle
+import importlib
 import typing as t
 from unittest import TestCase
 
 import validation
+import validation.base
 import validation.errors
-import validation.presets as vp
 from validation import (
     BaseValueValidator,
     DictValidator,
+    ErrorVisitor,
     ListValidator,
     MapValidator,
-    NoneValidator,
-    NumericValidator,
-    SetValidator,
-    SizeRangeValidator,
     SizeValidator,
-    StringRegexValidator,
     TupleValidator,
     TypesValidator,
-    ValidationError,
-    ValuesSetValidator,
-    Violation,
 )
-from validation.structural import CollectionItemsValidator, DictValueValidator
+from validation.base import explain_error
+from validation.errors import UNKNOWN
 
-SECRET = "s3cr3t-p4ssw0rd"
+
+class MyError(ValueError):
+    pass
 
 
-class FailingValidator(BaseValueValidator):
+class HelloWorldValidator(BaseValueValidator):
     def validate(self, value: t.Any) -> None:
-        self.fail(value, "always fails")
+        raise ValueError(self.ERR_CODE, self, value)
 
 
-class PlainRaisingValidator(BaseValueValidator):
+class RaisingOwnErrorValidator(BaseValueValidator):
     def validate(self, value: t.Any) -> None:
-        raise ValueError("m", value)
+        raise MyError("boom")
 
 
-class CustomRuleValidator(BaseValueValidator):
-    rule_name = "custom"
-
-    def validate(self, value: t.Any) -> None:
-        self.fail(value, "custom fails")
+def reject(value: t.Any) -> None:
+    raise ValueError("nope")
 
 
-def raising_plain(value: t.Any) -> None:
-    raise ValueError("plain failure", value)
-
-
-def raising_plain_no_args(value: t.Any) -> None:
+def reject_without_args(value: t.Any) -> None:
     raise ValueError()
 
 
-def _raise(validator: t.Callable[[t.Any], None], value: t.Any) -> Violation:
+def reject_with_own_error(value: t.Any) -> None:
+    raise MyError("custom")
+
+
+def name_of(source: t.Any) -> str:
+    name = getattr(source, "name", None)
+    return name if isinstance(name, str) else source.__name__
+
+
+class RecordingVisitor(ErrorVisitor[str]):
+    """Builds a string and records what it was given."""
+
+    def __init__(self) -> None:
+        self.calls: list[tuple[t.Any, ...]] = []
+
+    def leaf(self, validator: t.Any, err: ValueError) -> str:
+        self.calls.append(("leaf", validator, err))
+        return f"leaf:{err.args[0]}"
+
+    def inverted(self, validator: t.Any, err: ValueError) -> str:
+        self.calls.append(("inverted", validator, err))
+        return f"inverted:{err.args[0]}"
+
+    def any_of(
+        self, validator: t.Any, err: ValueError, alternatives: list[str]
+    ) -> str:
+        self.calls.append(("any_of", validator, err, alternatives))
+        return "any_of[" + ",".join(alternatives) + "]"
+
+    def item(self, validator: t.Any, key: t.Any, inner: str) -> str:
+        self.calls.append(("item", validator, key, inner))
+        return f"{key}>{inner}"
+
+    def map_key(self, validator: t.Any, key: t.Any, inner: str) -> str:
+        self.calls.append(("map_key", validator, key, inner))
+        return f"key:{key}>{inner}"
+
+    def foreign(self, source: t.Any, err: ValueError, value: t.Any) -> str:
+        self.calls.append(("foreign", source, err, value))
+        return f"foreign:{name_of(source)}:{value!r}"
+
+
+def error_of(validator: t.Any, value: t.Any) -> ValueError:
     try:
         validator(value)
-    except ValidationError as err:
-        return err.violation
-    raise AssertionError("ValidationError was not raised")
+    except ValueError as err:
+        return err
+    raise AssertionError("ValueError was not raised")
 
 
-def _same_violation(test: TestCase, left: Violation, right: Violation) -> None:
-    test.assertEqual(left.rule, right.rule)
-    test.assertEqual(left.message, right.message)
-    test.assertEqual(left.path, right.path)
-    test.assertEqual(left.value_type, right.value_type)
-    test.assertEqual(len(left.alternatives), len(right.alternatives))
-    for a, b in zip(left.alternatives, right.alternatives):
-        _same_violation(test, a, b)
+def explain(validator: t.Any, value: t.Any) -> tuple[str, RecordingVisitor]:
+    visitor = RecordingVisitor()
+    return validator.explain(error_of(validator, value), visitor), visitor
 
 
-class ExportsTestCase(TestCase):
-    def test_package_exports_the_error_types(self):
-        self.assertIn("Violation", validation.__all__)
-        self.assertIn("ValidationError", validation.__all__)
-        self.assertIs(validation.Violation, validation.errors.Violation)
-        self.assertIs(
-            validation.ValidationError, validation.errors.ValidationError
-        )
-
-    def test_errors_module_lists_both_in_all(self):
-        self.assertIn("Violation", validation.errors.__all__)
-        self.assertIn("ValidationError", validation.errors.__all__)
-
-
-class ViolationTestCase(TestCase):
-    def test_defaults(self):
-        v = Violation(rule="r", message="m")
-        self.assertEqual(v.rule, "r")
-        self.assertEqual(v.message, "m")
-        self.assertEqual(v.path, ())
-        self.assertEqual(v.value_type, "")
-        self.assertEqual(v.alternatives, ())
-
-    def test_fields_are_keyword_only(self):
-        with self.assertRaises(TypeError):
-            Violation("r", "m")  # type: ignore[misc]  # kw_only by design
-
-    def test_has_no_instance_dict(self):
-        v = Violation(rule="r", message="m")
-        self.assertFalse(hasattr(v, "__dict__"))
-
-    def test_equality_is_identity(self):
-        a = Violation(rule="r", message="m")
-        b = Violation(rule="r", message="m")
-        self.assertNotEqual(a, b)
-        self.assertEqual(a, a)
-
-
-class ValidationErrorTestCase(TestCase):
-    def test_is_a_value_error_holding_the_violation(self):
-        violation = Violation(rule="r", message="m")
-        err = ValidationError(violation)
-        self.assertIsInstance(err, ValueError)
-        self.assertIs(err.violation, violation)
-        self.assertEqual(err.args, (violation,))
-
-    def test_prefix_prepends_to_the_path_in_place(self):
-        violation = Violation(rule="r", message="m", path=("b",))
-        err = ValidationError(violation)
-        err.prefix("a")
-        self.assertIs(err.violation, violation)
-        self.assertEqual(err.violation.path, ("a", "b"))
-        err.prefix(0)
-        self.assertEqual(err.violation.path, (0, "a", "b"))
-
-    def test_str_shows_path_message_and_rule(self):
-        err = ValidationError(
-            Violation(rule="size", message="Bad size", path=("user", 2))
-        )
-        self.assertEqual(str(err), "user.2: Bad size [size]")
-
-    def test_str_without_path_keeps_message_and_rule(self):
-        err = ValidationError(Violation(rule="size", message="Bad size"))
-        self.assertEqual(str(err), "Bad size [size]")
-
-    def test_pickle_roundtrip_keeps_every_field(self):
-        v = DictValidator(
-            a=ListValidator(vp.int_type_validator | vp.str_type_validator)
-        )
-        with self.assertRaises(ValidationError) as err_cm:
-            v({"a": [1, "x", 2.5]})
-        original = err_cm.exception
-
-        restored = pickle.loads(pickle.dumps(original))
-
-        self.assertIsInstance(restored, ValidationError)
-        self.assertEqual(restored.violation.path, ("a", 2))
-        self.assertEqual(len(restored.violation.alternatives), 2)
-        _same_violation(self, original.violation, restored.violation)
-        self.assertEqual(str(original), str(restored))
-
-
-class LeafRulesTestCase(TestCase):
-    def test_each_leaf_reports_its_default_rule(self):
-        cases: list[tuple[str, t.Callable[[t.Any], None], t.Any]] = [
-            ("none", NoneValidator(), 1),
-            ("type", TypesValidator(int), "x"),
-            ("values", ValuesSetValidator("a", "b"), "c"),
-            ("size", SizeValidator(size=2), "abc"),
-            ("size_range", SizeRangeValidator(min=1, max=2), "abc"),
-            ("range", NumericValidator(min=1, max=5), 7.5),
-            ("regex", StringRegexValidator(r"^[a-z]+$"), "ABC"),
-        ]
-        for rule, validator, value in cases:
-            with self.subTest(rule=rule):
-                with self.assertRaises(ValidationError) as err_cm:
-                    validator(value)
-                err = err_cm.exception
-                self.assertIsInstance(err, ValueError)
-                self.assertEqual(err.violation.rule, rule)
-                self.assertEqual(err.violation.path, ())
-                self.assertEqual(err.violation.value_type, type(value).__name__)
-                self.assertTrue(err.violation.message)
-                self.assertEqual(err.violation.alternatives, ())
-
-    def test_name_property_is_the_default_rule(self):
-        self.assertEqual(NoneValidator().name, "none")
-        self.assertEqual(TypesValidator(int).name, "type")
-        self.assertEqual(SizeRangeValidator(max=1).name, "size_range")
-        self.assertEqual(NumericValidator(min=1).name, "range")
-
-    def test_default_rule_is_snake_case_of_the_class_without_suffix(self):
-        self.assertEqual(FailingValidator().name, "failing")
-        self.assertEqual(_raise(FailingValidator(), 1).rule, "failing")
-        self.assertEqual(ListValidator(vp.int_type_validator).name, "list")
-        self.assertEqual(
-            DictValueValidator(a=vp.int_type_validator).name, "dict_value"
-        )
-        self.assertEqual(
-            CollectionItemsValidator(vp.int_type_validator).name,
-            "collection_items",
-        )
-
-    def test_an_explicit_rule_name_of_a_class_is_kept(self):
-        self.assertEqual(CustomRuleValidator().name, "custom")
-        self.assertEqual(_raise(CustomRuleValidator(), 1).rule, "custom")
-
-    def test_fail_helper_raises_with_the_rule_and_value_type(self):
-        violation = _raise(FailingValidator(), 1.5)
-        self.assertEqual(violation.message, "always fails")
-        self.assertEqual(violation.value_type, "float")
-        self.assertEqual(violation.path, ())
-
-    def test_runtime_error_of_a_final_validator_is_unchanged(self):
-        v = TypesValidator(int)
-        v.set_final()
-        with self.assertRaises(RuntimeError):
-            v.conjoin(TypesValidator(str))
-        with self.assertRaises(RuntimeError):
-            v.disjoin(TypesValidator(str))
-        with self.assertRaises(RuntimeError):
-            v.invert()
-        with self.assertRaises(RuntimeError):
-            vp.none_validator.invert()
-
-
-class NoValueLeakTestCase(TestCase):
-    def _assert_no_secret(self, err: ValidationError, secret: str) -> None:
-        self.assertNotIn(secret, str(err))
-        self.assertNotIn(secret, repr(err))
-        self.assertNotIn(secret, repr(err.args))
-        self.assertNotIn(secret, repr(err.violation))
-        self.assertNotIn(secret, err.violation.message)
-        self.assertNotIn(secret, str(err.violation.path))
-
-    def test_leaf_errors_do_not_hold_the_value(self):
-        cases: list[tuple[t.Callable[[t.Any], None], t.Any]] = [
-            (NoneValidator(), SECRET),
-            (TypesValidator(int), SECRET),
-            (ValuesSetValidator("a", "b"), SECRET),
-            (SizeValidator(size=2), SECRET),
-            (SizeRangeValidator(min=1, max=2), SECRET),
-            (StringRegexValidator(r"^[0-9]+$"), SECRET),
-            (~TypesValidator(str), SECRET),
-        ]
-        for validator, value in cases:
-            with self.subTest(validator=repr(validator)):
-                with self.assertRaises(ValidationError) as err_cm:
-                    validator(value)
-                self._assert_no_secret(err_cm.exception, SECRET)
-
-    def test_numeric_error_does_not_hold_the_value(self):
-        with self.assertRaises(ValidationError) as err_cm:
-            NumericValidator(min=1, max=5)(987654321)
-        self._assert_no_secret(err_cm.exception, "987654321")
-
-    def test_nested_and_any_of_errors_do_not_hold_the_value(self):
-        v = DictValidator(
-            password=vp.int_type_validator | vp.none_validator.clone()
-        )
-        with self.assertRaises(ValidationError) as err_cm:
-            v({"password": SECRET})
-        err = err_cm.exception
-        self._assert_no_secret(err, SECRET)
-        for alt in err.violation.alternatives:
-            self.assertNotIn(SECRET, repr(alt))
-
-
-class NamedTestCase(TestCase):
-    def test_named_returns_a_clone_with_the_new_rule(self):
-        v = SizeValidator(size=2)
-        nv = v.named("length")
-
-        self.assertIsNot(nv, v)
-        self.assertEqual(nv.name, "length")
-        self.assertEqual(_raise(nv, "abc").rule, "length")
-
-    def test_named_keeps_the_default_name_of_the_original(self):
-        v = SizeValidator(size=2)
-        v.named("length")
-
-        self.assertEqual(v.name, "size")
-        self.assertEqual(_raise(v, "abc").rule, "size")
-
-    def test_named_works_on_a_final_validator(self):
-        nv = vp.none_validator.named("nothing")
-
-        self.assertEqual(_raise(nv, 1).rule, "nothing")
-        self.assertEqual(_raise(vp.none_validator, 1).rule, "none")
-        nv.conjoin(vp.none_validator)  # the clone is not final
-
-    def test_named_validator_inverted_uses_the_new_name(self):
-        iv = ~SizeValidator(size=2).named("length")
-        self.assertEqual(_raise(iv, "ab").rule, "not_length")
-
-    def test_name_covers_the_own_check_and_not_the_added_members(self):
-        # `&` clones the type validator, so its own check stays in the clone
-        # and takes the name; the added member keeps its own.
-        v = vp.str_type_validator & SizeValidator(size=2)
-        nv = v.named("login")
-        self.assertEqual(_raise(nv, "abc").rule, "size")
-        self.assertEqual(_raise(nv, 1).rule, "login")
-
-    def test_the_order_of_naming_and_inversion_does_not_matter(self):
-        a = ~SizeValidator(size=2).named("length")
-        b = (~SizeValidator(size=2)).named("length")
-        self.assertEqual(_raise(a, "ab").rule, "not_length")
-        self.assertEqual(_raise(b, "ab").rule, "not_length")
-
-    def test_naming_before_disjoining_names_the_all_failed_error(self):
-        v = vp.int_type_validator.named("first") | vp.str_type_validator
-        violation = _raise(v, 1.5)
-        self.assertEqual(violation.rule, "first")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["first", "type"]
-        )
-
-    def test_naming_after_disjoining_names_the_all_failed_error(self):
-        v = (vp.int_type_validator | vp.str_type_validator).named("either")
-        violation = _raise(v, 1.5)
-        self.assertEqual(violation.rule, "either")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["either", "type"]
-        )
-
-    def test_name_is_the_rule_of_a_failure_of_a_leaf(self):
-        for v in (SizeValidator(size=2), SizeValidator(size=2).named("len")):
-            with self.subTest(name=v.name):
-                self.assertEqual(_raise(v, "abc").rule, v.name)
-
-    def test_name_of_an_inverted_validator_is_the_inner_name(self):
-        for inner, name in (
-            (SizeValidator(size=2), "size"),
-            (SizeValidator(size=2).named("len"), "len"),
+class ModuleContentTestCase(TestCase):
+    def test_validation_error_is_in_no_module(self):
+        for name in (
+            "validation",
+            "validation.errors",
+            "validation.base",
+            "validation.common",
+            "validation.structural",
+            "validation.builders",
+            "validation.builders.violation",
         ):
-            with self.subTest(name=name):
-                iv = ~inner
-                self.assertEqual(iv.name, name)
-                self.assertEqual(_raise(iv, "ab").rule, f"not_{iv.name}")
+            with self.subTest(module=name):
+                module = importlib.import_module(name)
+                self.assertFalse(hasattr(module, "ValidationError"))
 
-    def test_name_of_a_named_disjunction_is_its_failure_rule(self):
-        v = (vp.int_type_validator | vp.str_type_validator).named("either")
-        self.assertEqual(v.name, "either")
-        self.assertEqual(_raise(v, 1.5).rule, v.name)
+    def test_the_errors_module_lists_the_visitor_and_unknown(self):
+        self.assertIn("ErrorVisitor", validation.errors.__all__)
+        self.assertIn("UNKNOWN", validation.errors.__all__)
+        self.assertNotIn("Violation", validation.errors.__all__)
 
+    def test_unknown_is_a_marker_that_is_not_none(self):
+        self.assertIsNotNone(UNKNOWN)
+        self.assertIs(validation.errors.UNKNOWN, UNKNOWN)
 
-class InvertedTestCase(TestCase):
-    def test_inverted_failure_has_the_not_rule_and_message(self):
-        violation = _raise(~TypesValidator(int), 1)
-        self.assertEqual(violation.rule, "not_type")
-        self.assertEqual(violation.message, "Inverted validator")
-        self.assertEqual(violation.value_type, "int")
-        self.assertEqual(violation.path, ())
-
-    def test_inverted_valid_value_passes(self):
-        (~TypesValidator(int))("x")
+    def test_the_visitor_is_exported_from_the_core_module(self):
+        self.assertIs(validation.ErrorVisitor, validation.errors.ErrorVisitor)
 
 
-class PathTestCase(TestCase):
-    def test_dict_path_is_the_key(self):
-        v = DictValidator(a=vp.int_type_validator, b=vp.str_type_validator)
-        violation = _raise(v, {"a": 1, "b": 2})
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, ("b",))
-        self.assertEqual(violation.value_type, "int")
+class ErrorVisitorTestCase(TestCase):
+    def test_it_is_generic_over_its_result(self):
+        self.assertIsNotNone(ErrorVisitor[str])
+        self.assertTrue(issubclass(RecordingVisitor, ErrorVisitor))
 
-    def test_list_path_is_the_index(self):
-        v = ListValidator(vp.int_type_validator)
-        self.assertEqual(_raise(v, [1, 2, "x"]).path, (2,))
+    def test_every_method_raises_not_implemented_by_default(self):
+        v = TypesValidator(int)
+        err = ValueError("TYPE", v, "x", (int,))
+        visitor: ErrorVisitor[t.Any] = ErrorVisitor()
+        calls: dict[str, t.Callable[[], t.Any]] = {
+            "leaf": lambda: visitor.leaf(v, err),
+            "inverted": lambda: visitor.inverted(v, err),
+            "any_of": lambda: visitor.any_of(v, err, []),
+            "item": lambda: visitor.item(v, 0, "inner"),
+            "map_key": lambda: visitor.map_key(v, "k", "inner"),
+            "foreign": lambda: visitor.foreign(v, err, "x"),
+        }
+        for name, call in calls.items():
+            with self.subTest(method=name):
+                with self.assertRaises(NotImplementedError):
+                    call()
 
-    def test_tuple_path_is_the_index(self):
-        v = TupleValidator(vp.int_type_validator, vp.str_type_validator)
-        self.assertEqual(_raise(v, (1, 2)).path, (1,))
+    def test_explain_with_a_visitor_that_lacks_a_method_raises(self):
+        v = TypesValidator(int)
 
-    def test_set_path_is_the_enumeration_index(self):
-        # a set has no stable index: CollectionItemsValidator enumerates
-        # the items in iteration order, so a single item is index 0
-        v = SetValidator(vp.int_type_validator)
-        violation = _raise(v, {"x"})
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, (0,))
+        with self.assertRaises(NotImplementedError):
+            v.explain(error_of(v, "x"), ErrorVisitor())
 
-    def test_map_path_is_the_key_for_a_bad_value(self):
-        v = MapValidator(vp.str_type_validator, vp.int_type_validator)
-        violation = _raise(v, {"a": 1, "b": "x"})
-        self.assertEqual(violation.path, ("b",))
-        self.assertEqual(violation.value_type, "str")
 
-    def test_map_path_marks_a_bad_key(self):
-        v = MapValidator(vp.str_type_validator, vp.int_type_validator)
-        violation = _raise(v, {"a": 1, 2: 3})
-        self.assertEqual(violation.path, (2, "<key>"))
-        self.assertEqual(violation.value_type, "int")
+class DecodedPartsTestCase(TestCase):
+    def test_a_leaf_gets_its_validator_and_error(self):
+        v = SizeValidator(2)
+        err = error_of(v, "abc")
+        visitor = RecordingVisitor()
 
-    def test_deep_path_is_outermost_first(self):
+        result = v.explain(err, visitor)
+
+        self.assertEqual(result, "leaf:SIZE")
+        self.assertEqual(visitor.calls, [("leaf", v, err)])
+
+    def test_an_inverted_validator_gets_the_inverted_call(self):
+        iv = ~SizeValidator(3)
+        err = error_of(iv, "abc")
+        visitor = RecordingVisitor()
+
+        result = iv.explain(err, visitor)
+
+        self.assertEqual(result, "inverted:INVERTED")
+        self.assertEqual(visitor.calls, [("inverted", iv, err)])
+
+    def test_any_of_gets_the_results_of_every_alternative_in_order(self):
+        v = TypesValidator(int) | SizeValidator(1) | reject
+
+        result, visitor = explain(v, "ab")
+
+        self.assertEqual(
+            result, "any_of[leaf:TYPE,leaf:SIZE,foreign:reject:'ab']"
+        )
+        any_of_call = visitor.calls[-1]
+        self.assertEqual(any_of_call[0], "any_of")
+        self.assertIs(any_of_call[1], v)
+        self.assertEqual(any_of_call[2].args[:3], ("ANY_OF", v, "ab"))
+        self.assertEqual(
+            any_of_call[3], ["leaf:TYPE", "leaf:SIZE", "foreign:reject:'ab'"]
+        )
+
+    def test_an_item_gets_the_key_and_the_result_of_the_inner_explain(self):
+        v = ListValidator(SizeValidator(1))
+
+        result, visitor = explain(v, ["a", "bb"])
+
+        self.assertEqual(result, "1>leaf:SIZE")
+        item_call = visitor.calls[-1]
+        self.assertEqual(item_call[0], "item")
+        self.assertEqual(item_call[2:], (1, "leaf:SIZE"))
+
+    def test_items_nest_with_the_inner_result_already_built(self):
         v = DictValidator(
-            a=ListValidator(DictValidator(b=vp.int_type_validator))
+            tags=ListValidator(TupleValidator(TypesValidator(int)))
         )
-        violation = _raise(v, {"a": [{"b": 1}, {"b": 2}, {"b": "x"}]})
-        self.assertEqual(violation.path, ("a", 2, "b"))
-        self.assertEqual(violation.rule, "type")
 
-    def test_error_of_the_structure_itself_has_no_path(self):
-        v = ListValidator(vp.int_type_validator, SizeValidator(size=3))
-        violation = _raise(v, [1, 2])
-        self.assertEqual(violation.rule, "size")
-        self.assertEqual(violation.path, ())
-        self.assertEqual(_raise(v, "not-list").path, ())
+        result, visitor = explain(v, {"tags": [(1,), ("x",)]})
 
-    def test_path_is_set_on_the_same_error_object(self):
-        inner = ValidationError(Violation(rule="r", message="m"))
-
-        def fn(value: t.Any) -> None:
-            raise inner
-
-        v = ListValidator(fn)
-        with self.assertRaises(ValidationError) as err_cm:
-            v([1])
-        self.assertIs(err_cm.exception, inner)
-        self.assertEqual(inner.violation.path, (0,))
-
-
-class AnyOfTestCase(TestCase):
-    def test_all_variants_failing_gives_one_any_of_error(self):
-        v = vp.int_type_validator | vp.str_type_validator
-        violation = _raise(v, 1.5)
-        self.assertEqual(violation.rule, "any_of")
-        self.assertEqual(violation.value_type, "float")
-        self.assertEqual(violation.path, ())
-        self.assertEqual(len(violation.alternatives), 2)
-        for alt in violation.alternatives:
-            self.assertEqual(alt.rule, "type")
-            self.assertEqual(alt.value_type, "float")
-
-    def test_alternatives_keep_the_order_of_the_variants(self):
-        v = (
-            SizeValidator(size=1)
-            | TypesValidator(int)
-            | StringRegexValidator(r"^[0-9]+$")
-        )
-        violation = _raise(v, "abc")
+        self.assertEqual(result, "tags>1>0>leaf:TYPE")
         self.assertEqual(
-            [a.rule for a in violation.alternatives],
-            ["size", "type", "regex"],
+            [c[0] for c in visitor.calls], ["leaf", "item", "item", "item"]
         )
 
-    def test_the_own_name_replaces_any_of(self):
-        v = (vp.int_type_validator | vp.str_type_validator).named("either")
-        violation = _raise(v, 1.5)
-        self.assertEqual(violation.rule, "either")
-        self.assertEqual(len(violation.alternatives), 2)
+    def test_a_map_value_is_an_item_and_a_map_key_is_a_map_key(self):
+        v = MapValidator(SizeValidator(1), TypesValidator(int))
 
-    def test_a_passing_variant_means_no_error(self):
-        v = vp.int_type_validator | vp.str_type_validator
-        v(1)
-        v("a")
+        value_result, _ = explain(v, {"a": "x"})
+        key_result, key_visitor = explain(v, {"ab": 1})
 
-    def test_any_of_inside_a_structure_has_the_path(self):
-        v = DictValidator(a=vp.int_type_validator | vp.none_validator.clone())
-        violation = _raise(v, {"a": "x"})
-        self.assertEqual(violation.rule, "any_of")
-        self.assertEqual(violation.path, ("a",))
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["type", "none"]
-        )
+        self.assertEqual(value_result, "a>leaf:TYPE")
+        self.assertEqual(key_result, "key:ab>leaf:SIZE")
+        self.assertEqual(key_visitor.calls[-1][0], "map_key")
+        self.assertEqual(key_visitor.calls[-1][2:], ("ab", "leaf:SIZE"))
 
-    def test_leaf_alternatives_have_no_alternatives(self):
-        v = vp.int_type_validator | vp.str_type_validator
-        for alt in _raise(v, 1.5).alternatives:
-            self.assertEqual(alt.alternatives, ())
+    def test_the_visitor_decides_what_is_built(self):
+        class Counter(ErrorVisitor[int]):
+            def leaf(self, validator: t.Any, err: ValueError) -> int:
+                return 1
 
+            def item(self, validator: t.Any, key: t.Any, inner: int) -> int:
+                return inner + 10
 
-class UserFunctionTestCase(TestCase):
-    def test_plain_value_error_becomes_a_violation(self):
-        v = vp.int_type_validator & raising_plain
-        with self.assertRaises(ValidationError) as err_cm:
-            v(1)
-        err = err_cm.exception
-        self.assertEqual(err.violation.rule, "raising_plain")
-        self.assertEqual(err.violation.message, "plain failure")
-        self.assertEqual(err.violation.path, ())
+        v = DictValidator(a=ListValidator(TypesValidator(int)))
 
-    def test_the_original_error_is_the_cause(self):
-        v = vp.int_type_validator & raising_plain
-        with self.assertRaises(ValidationError) as err_cm:
-            v(1)
-        cause = err_cm.exception.__cause__
-        self.assertIsInstance(cause, ValueError)
-        self.assertNotIsInstance(cause, ValidationError)
-        self.assertEqual(cause.args[0], "plain failure")  # type: ignore[union-attr]  # noqa: E501
+        result = v.explain(error_of(v, {"a": ["x"]}), Counter())
 
-    def test_no_args_gives_an_empty_message(self):
-        v = vp.int_type_validator & raising_plain_no_args
-        violation = _raise(v, 1)
-        self.assertEqual(violation.rule, "raising_plain_no_args")
-        self.assertEqual(violation.message, "")
-
-    def test_a_validation_error_of_a_function_passes_unchanged(self):
-        original = ValidationError(Violation(rule="mine", message="custom"))
-
-        def fn(value: t.Any) -> None:
-            raise original
-
-        v = vp.int_type_validator & fn
-        with self.assertRaises(ValidationError) as err_cm:
-            v(1)
-        self.assertIs(err_cm.exception, original)
-        self.assertEqual(original.violation.rule, "mine")
-        self.assertEqual(original.violation.message, "custom")
-
-    def test_function_error_in_a_structure_has_the_path(self):
-        v = DictValidator(a=vp.int_type_validator & raising_plain)
-        violation = _raise(v, {"a": 1})
-        self.assertEqual(violation.rule, "raising_plain")
-        self.assertEqual(violation.path, ("a",))
+        self.assertEqual(result, 21)
 
 
-class BareFunctionItemTestCase(TestCase):
-    def _check(self, violation: Violation, path: tuple[t.Any, ...], vt: str):
-        self.assertEqual(violation.rule, "raising_plain")
-        self.assertEqual(violation.message, "plain failure")
-        self.assertEqual(violation.path, path)
-        self.assertEqual(violation.value_type, vt)
+class ForeignTestCase(TestCase):
+    def test_a_function_under_a_dict_key_is_the_source(self):
+        v = DictValidator(a=reject)
 
-    def _error(self, validator: t.Callable[[t.Any], None], value: t.Any):
-        with self.assertRaises(ValidationError) as err_cm:
-            validator(value)
-        cause = err_cm.exception.__cause__
-        self.assertIsInstance(cause, ValueError)
-        self.assertNotIsInstance(cause, ValidationError)
-        self.assertEqual(cause.args[0], "plain failure")  # type: ignore[union-attr]  # noqa: E501
-        return err_cm.exception.violation
+        result, visitor = explain(v, {"a": 5})
 
-    def test_list_item_function(self):
-        violation = self._error(ListValidator(raising_plain), [1.5])
-        self._check(violation, (0,), "float")
+        self.assertEqual(result, "a>foreign:reject:5")
+        call = visitor.calls[0]
+        self.assertEqual(call[0], "foreign")
+        self.assertIs(call[1], reject)
+        self.assertEqual(call[2].args, ("nope",))
+        self.assertEqual(call[3], 5)
 
-    def test_set_item_function(self):
-        violation = self._error(SetValidator(raising_plain), {2})
-        self._check(violation, (0,), "int")
+    def test_a_function_in_a_list_a_tuple_and_a_map(self):
+        cases: list[tuple[t.Any, t.Any, str]] = [
+            (ListValidator(reject), [5], "0>foreign:reject:5"),
+            (TupleValidator(reject), (5,), "0>foreign:reject:5"),
+            (
+                MapValidator(TypesValidator(str), reject),
+                {"k": 5},
+                "k>foreign:reject:5",
+            ),
+            (
+                MapValidator(reject, TypesValidator(str)),
+                {5: "v"},
+                "key:5>foreign:reject:5",
+            ),
+        ]
+        for validator, value, expected in cases:
+            with self.subTest(expected=expected):
+                result, visitor = explain(validator, value)
+                self.assertEqual(result, expected)
+                foreign_call = next(
+                    c for c in visitor.calls if c[0] == "foreign"
+                )
+                self.assertIs(foreign_call[1], reject)
 
-    def test_tuple_item_function(self):
-        violation = self._error(TupleValidator(raising_plain), ("x",))
-        self._check(violation, (0,), "str")
+    def test_a_function_alternative_of_a_disjunction_is_the_source(self):
+        v = TypesValidator(str) | reject
 
-    def test_dict_field_function(self):
-        violation = self._error(DictValidator(a=raising_plain), {"a": 1.5})
-        self._check(violation, ("a",), "float")
+        result, visitor = explain(v, 5)
 
-    def test_map_value_function(self):
-        v = MapValidator(vp.str_type_validator, raising_plain)
-        violation = self._error(v, {"k": 1.5})
-        self._check(violation, ("k",), "float")
+        self.assertEqual(result, "any_of[leaf:TYPE,foreign:reject:5]")
 
-    def test_map_key_function(self):
-        v = MapValidator(raising_plain, vp.int_type_validator)
-        violation = self._error(v, {"k": 1})
-        self._check(violation, ("k", "<key>"), "str")
+    def test_a_function_inside_a_conjunction_has_the_validator_as_the_source(
+        self,
+    ):
+        inner = TypesValidator(int) & reject
+        v = DictValidator(a=inner)
+
+        result, visitor = explain(v, {"a": 5})
+
+        self.assertEqual(result, "a>foreign:type:5")
+        foreign_call = next(c for c in visitor.calls if c[0] == "foreign")
+        self.assertIs(foreign_call[1], v.items_validators["a"])
+
+    def test_a_function_inside_a_root_conjunction_has_an_unknown_value(self):
+        v = TypesValidator(int) & reject
+
+        result, visitor = explain(v, 5)
+
+        self.assertEqual(result, "foreign:type:UNKNOWN")
+        self.assertIs(visitor.calls[0][1], v)
+        self.assertIs(visitor.calls[0][3], UNKNOWN)
+
+    def test_odd_errors_of_functions_go_to_foreign(self):
+        cases: list[tuple[t.Callable[[t.Any], None], str]] = [
+            (reject_without_args, "a>foreign:reject_without_args:5"),
+            (reject_with_own_error, "a>foreign:reject_with_own_error:5"),
+        ]
+        for func, expected in cases:
+            with self.subTest(func=func.__name__):
+                result, visitor = explain(DictValidator(a=func), {"a": 5})
+                self.assertEqual(result, expected)
+
+    def test_an_own_exception_of_a_validator_goes_to_foreign(self):
+        v = DictValidator(a=RaisingOwnErrorValidator())
+
+        result, visitor = explain(v, {"a": 5})
+
+        self.assertEqual(result, "a>foreign:raising_own_error:5")
+        self.assertIs(visitor.calls[0][1], v.items_validators["a"])
+        self.assertIsInstance(visitor.calls[0][2], MyError)
+
+    def test_an_error_of_a_foreign_shape_at_the_root_has_an_unknown_value(self):
+        v = TypesValidator(int)
+        err = ValueError("odd")
+        visitor = RecordingVisitor()
+
+        result = v.explain(err, visitor)
+
+        self.assertEqual(result, "foreign:type:UNKNOWN")
+        self.assertEqual(len(visitor.calls), 1)
+        call = visitor.calls[0]
+        self.assertIs(call[1], v)
+        self.assertIs(call[2], err)
+        self.assertIs(call[3], UNKNOWN)
+
+    def test_odd_shapes_at_the_root_go_to_foreign(self):
+        v = TypesValidator(int)
+        errors = [
+            ValueError(),
+            ValueError("CODE", "not-a-validator", 1),
+            ValueError(1, v, 2),
+            ValueError("CODE", v),
+            MyError("custom"),
+        ]
+        for err in errors:
+            with self.subTest(args=err.args):
+                visitor = RecordingVisitor()
+                v.explain(err, visitor)
+                self.assertEqual([c[0] for c in visitor.calls], ["foreign"])
+                self.assertIs(visitor.calls[0][2], err)
+                self.assertIs(visitor.calls[0][3], UNKNOWN)
 
 
-class PlainValueErrorInValidateTestCase(TestCase):
-    def test_plain_value_error_gets_the_default_rule_name(self):
-        violation = _raise(PlainRaisingValidator(), SECRET)
-        self.assertEqual(violation.rule, "plain_raising")
-        self.assertEqual(violation.message, "m")
-        self.assertEqual(violation.value_type, "str")
+class ExplainErrorTestCase(TestCase):
+    def test_an_error_of_a_known_validator_is_decoded_by_the_owner(self):
+        v = SizeValidator(2)
+        other = TypesValidator(int)
+        err = error_of(v, "abc")
+        visitor = RecordingVisitor()
 
-    def test_plain_value_error_gets_the_given_name(self):
-        violation = _raise(PlainRaisingValidator().named("mine"), SECRET)
-        self.assertEqual(violation.rule, "mine")
-        self.assertEqual(violation.message, "m")
+        result = explain_error(err, visitor, other, "abc")
 
-    def test_the_value_of_a_plain_value_error_does_not_leak(self):
-        with self.assertRaises(ValidationError) as err_cm:
-            PlainRaisingValidator()(SECRET)
-        err = err_cm.exception
-        self.assertNotIn(SECRET, str(err))
-        self.assertNotIn(SECRET, repr(err))
-        self.assertNotIn(SECRET, repr(err.args))
-        self.assertNotIn(SECRET, repr(err.violation))
+        self.assertEqual(result, "leaf:SIZE")
+        self.assertEqual(visitor.calls, [("leaf", v, err)])
+
+    def test_a_foreign_error_gets_the_given_source_and_value(self):
+        err = ValueError("odd")
+        visitor = RecordingVisitor()
+
+        explain_error(err, visitor, reject, 7)
+
+        self.assertEqual(visitor.calls, [("foreign", reject, err, 7)])
+
+    def test_the_value_defaults_to_unknown(self):
+        err = ValueError("odd")
+        visitor = RecordingVisitor()
+
+        explain_error(err, visitor, reject)
+
+        self.assertIs(visitor.calls[0][3], UNKNOWN)
+
+
+class CustomLeafTestCase(TestCase):
+    def test_a_custom_leaf_is_a_leaf_with_no_extra_code(self):
+        v = HelloWorldValidator()
+
+        result, visitor = explain(v, 1)
+
+        self.assertEqual(result, "leaf:HELLO_WORLD")
+        self.assertIs(visitor.calls[0][1], v)
+
+    def test_a_custom_leaf_in_a_structure_is_an_item(self):
+        v = ListValidator(HelloWorldValidator())
+
+        result, _ = explain(v, [1])
+
+        self.assertEqual(result, "0>leaf:HELLO_WORLD")
