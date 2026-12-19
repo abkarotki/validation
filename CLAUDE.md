@@ -66,7 +66,9 @@ are in `.claude/agents-local/`. Of this repository:
   initiative: show the summary and the proposed message and wait for the
   approval of that commit. The user merges pull requests.
 - Commits and pull requests: a short title of what was done, a blank line,
-  lines within 72 columns; no rationale. A pull request is squashed.
+  then a body of a few sentences saying what was done, never empty (a
+  squashed pull request takes it as its message); lines within 72 columns;
+  no rationale.
 - Every pull request carries a fragment in `changelog.d/` (an empty
   `+<slug>.misc.md` for an internal change).
 - The routine goes by the targets of the section "Routine" of the Makefile
