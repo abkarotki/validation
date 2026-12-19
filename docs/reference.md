@@ -24,7 +24,7 @@ generated from the code is built by `make doc` into `docs/build/` (open
 - A plain callable that raises `ValueError` is accepted wherever a validator
   is, but it has no `explain()` or name.
 - Everything below is importable from `validation`, except the presets
-  (`validation.presets`), the builders (`validation.builders`) and
+  (`validation.presets`), the report builders (`validation.contrib.errors`) and
   `TITLE`, `AUTHOR`, `VERSION` and the other module constants.
 
 ## The type parameter
@@ -196,7 +196,7 @@ one; they never change):
   `source` is the validator that raised it (or a plain function) and `value`
   the checked item. Returns what the visitor builds.
 
-### `validation.builders.ViolationBuilder` and `Violation`
+### `validation.contrib.errors.ViolationBuilder` and `Violation`
 
 - `ViolationBuilder()` is an `ErrorVisitor[Violation]`. A `Violation` has the
   fields `code`, `rule`, `message`, `path`, `value_type` and `alternatives`.

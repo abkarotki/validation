@@ -104,8 +104,8 @@ class ModuleContentTestCase(TestCase):
             "validation.base",
             "validation.common",
             "validation.structural",
-            "validation.builders",
-            "validation.builders.violation",
+            "validation.contrib.errors",
+            "validation.contrib.errors.violation",
         ):
             with self.subTest(module=name):
                 module = importlib.import_module(name)

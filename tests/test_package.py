@@ -2,7 +2,7 @@ from unittest import TestCase
 
 import validation as package
 import validation.base
-import validation.builders
+import validation.contrib.errors
 import validation.errors
 
 
@@ -25,12 +25,13 @@ class PackageTestCase(TestCase):
     def test_unknown_lives_in_the_errors_module(self):
         self.assertTrue(hasattr(validation.errors, "UNKNOWN"))
 
-    def test_the_builders_export_violation_and_its_builder(self):
+    def test_the_contrib_errors_export_violation_and_its_builder(self):
         self.assertEqual(
-            set(validation.builders.__all__), {"Violation", "ViolationBuilder"}
+            set(validation.contrib.errors.__all__),
+            {"Violation", "ViolationBuilder"},
         )
-        self.assertTrue(hasattr(validation.builders, "Violation"))
-        self.assertTrue(hasattr(validation.builders, "ViolationBuilder"))
+        self.assertTrue(hasattr(validation.contrib.errors, "Violation"))
+        self.assertTrue(hasattr(validation.contrib.errors, "ViolationBuilder"))
 
     def test_the_old_error_types_are_not_exported(self):
         self.assertNotIn("ValidationError", package.__all__)

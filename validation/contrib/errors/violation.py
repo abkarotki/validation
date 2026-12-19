@@ -6,7 +6,7 @@ __all__ = (
 import typing as t
 from dataclasses import dataclass
 
-from ..errors import UNKNOWN, ErrorVisitor
+from validation.errors import UNKNOWN, ErrorVisitor
 
 if t.TYPE_CHECKING:
     from ..base import BaseValidator

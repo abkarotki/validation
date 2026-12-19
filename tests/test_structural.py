@@ -16,7 +16,7 @@ from validation import (
     TupleValidator,
     ValuesSetValidator,
 )
-from validation.builders import ViolationBuilder
+from validation.contrib.errors import ViolationBuilder
 from validation.structural import (
     CollectionItemsValidator,
     DictValueValidator,
