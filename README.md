@@ -21,7 +21,7 @@ pip install --upgrade pip
 ```
 Install the package:
 ```bash
-pip install --extra-index-url=https://test.pypi.org/simple/validation
+pip install ak-validation
 ```
 
 ### Usage
@@ -357,28 +357,23 @@ git clone https://github.com/ABKorotky/validation.git
 cd validation
 ```
 
-### Preparing a virtual environment
-
-Run the following commands:
+### Preparing an environment
+Install [uv](https://docs.astral.sh/uv/). It creates the environment and
+fetches the interpreters on demand:
 ```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-pip install -r requirements-dev.txt
+uv sync
 ```
 
-### Tox functionality
-The package provides the following ['tox' tooling](https://tox.wiki/en/latest/):
-- `cs`. Code Style. Checks project's code style using `black` and `flake8` tools.
-- `ann`. Annotation. Checks the types annotations in the project using `mypy` tool.
-- `utc`. Unit Tests with Coverage. Runs project unit tests and calculates the level of coverage.
-- `perf`. "Runs performance comparison tests, prints a text report".
-- `format`. Formatting. Reformats code in the project using `black` and `isort` tools.
-- `doc`. Documentation. Generates project's documentation using `sphinx` tool.
-- `build`. Builds an archive for distributing the project via PyPI.
-- `upload`. Uploads a prepared distribution archive into one of PyPI (main or test). Uses Test PyPI by default.
-
-Run `tox l` command for details.
+### Make targets
+Everything goes through `make`; run `make` alone for the full list:
+- `check`. Everything CI runs: `lint`, `test`, `coverage`, `wheel-test`, `doc`, `cl-check`.
+- `lint`. Checks the code style (`black`, `isort`, `flake8`) and the type annotations (`mypy`).
+- `test`, `coverage`. Run the unit tests, the latter under coverage (fails below 95%).
+- `wheel-test`. Runs the tests on the built wheel for each interpreter in `PYTHONS`.
+- `perf`. Runs performance comparison tests, prints a text report.
+- `format`. Reformats the code with `isort` and `black`.
+- `doc`. Generates the documentation using `sphinx`.
+- `cl-preview`, `cl-check`. Preview the changelog, check that a branch adds a fragment.
 
 ### Development rules and agreements
 Follow Python's principles [PEP 20 – The Zen of Python](https://peps.python.org/pep-0020/):
@@ -396,7 +391,7 @@ Follow ["SOLID"](https://en.wikipedia.org/wiki/SOLID) principles:
 Based on "GitHub-Flow". Extends by release branches on demand. Rules:
 - `main` branch is default stable branch. It uses for releasing new stable distributions.
 - Use different `<feature>` branches for developing. Count of commits in feature branches and them messages are not limited.
-- Code in "feature" branches should be prepared and tested properly before merging. Running `tox` should pass successfully.
+- Code in "feature" branches should be prepared and tested properly before merging. Running `make check` should pass successfully.
 - Merging branches is enabled in the same branch from it was born. Squash commits before merging. Make rebasing on target branch, merge with `--ff-only` strategy.
 - Merging code in `main` branch is an intention to release it. So, almost all commits in `main` branch should be tagged.
 - Follow [PEP 440](https://peps.python.org/pep-0440/) principles for tagging commits.
@@ -408,27 +403,13 @@ Based on "GitHub-Flow". Extends by release branches on demand. Rules:
 Recap: Every time commits structure in the project should look as a tree.
 
 ### Releasing new distributions flow
-1. Create a `feature` branch from `main` or release one.
-2. Make corresponding changes. Don't be afraid to run `tox -e format` and `tox` sometimes during development.
-3. Run `tox -e doc`.
-4. Examine generated documentation.
-5. Squash all commits into one and rebase your changes on the actual state of the target branch.
-6. Write what you have done in `CHANGELOG.md` file into the corresponding section. Don't forget to actualize the `VERSION` of these changes in `validation/__init__.py` file.
-7. Examine diff before merging, clean it from accidentally committed garbage.
-8. Run `tox -e format` on ready for merging commit.
-9. Run `tox` of ready for merging commit. Ensure that the command passed successfully.
-10. Merge your `feature` branch into target one: `main` or one of `release`.
-11. Mark the commit by tag according to the version from `CHANGELOG.md` file.
-12. Prepare a distribution from the tag. Run `tox -e build`. Make final checks with generated archive. Ensure it is installed properly.
-13. Publish the archive in Test PyPI. Run `tox -e upload -- dist/validation-<version>.tar.gz`. Ensure that the distribution is installed properly from Test PyPI. Prepare a temporary environment and run `pip install --extra-index-url=https://test.pypi.org/simple/ validation`.
-14. Publish the archive in main PyPI. Run `export PYPI_REPOSITORY_ALIAS=pypi` for switching uploading to main PyPI and repeat uploading via `tox -e upload -- ...`. Ensure that the distribution is installed properly from PyPI. Prepare a temporary environment and run `pip install validation`.
-
-Use this flow for releasing distributions from release branches.
+1. Create a `feature` branch from `main`.
+2. Make corresponding changes. Run `make format` and `make check` sometimes during development.
+3. Add a news fragment to `changelog.d/` (see its `README.md`).
+4. Open a pull request, wait for the checks, squash-merge it.
+5. `make release VERSION=X.Y.Z` makes the release branch: the version is set, the changelog collated. Merge its pull request.
+6. `make tag VERSION=X.Y.Z` tags the merged release. The `release` workflow tests the wheel, publishes it to Test PyPI, tests the published wheel, and publishes it to PyPI after the approval of the `pypi` environment.
 
 ### Running performance tests
-Install required dependencies:
-```bash
-pip install -r requirements-performance.txt
-```
-Run `tox -e perf` command.
+Run `make perf` command (it installs the required dependencies).
 Analyze results.

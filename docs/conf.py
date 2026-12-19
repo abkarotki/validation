@@ -9,7 +9,6 @@
 # documentation root, use os.path.abspath to make it absolute, like shown here.
 import os
 import sys
-import typing as t
 
 sys.path.insert(0, os.path.abspath(".."))
 
@@ -19,7 +18,7 @@ import validation as package  # noqa
 
 project = package.TITLE
 author = package.AUTHOR
-copyright = f"2025, Aliaksandr Karotki"
+copyright = "2025, Aliaksandr Karotki"
 
 # The full version, including alpha/beta/rc tags
 release = ".".join([str(i) for i in package.VERSION])
@@ -54,4 +53,4 @@ html_theme: str = "alabaster"
 # Add any paths that contain custom static files (such as style sheets) here,
 # relative to this directory. They are copied after the builtin static files,
 # so a file named "default.css" will overwrite the builtin "default.css".
-html_static_path: list[str] = ["static"]
+html_static_path: list[str] = []
