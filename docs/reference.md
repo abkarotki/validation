@@ -27,21 +27,34 @@ generated from the code is built by `make doc` into `docs/build/` (open
   (`validation.presets`), the builders (`validation.builders`) and
   `TITLE`, `AUTHOR`, `VERSION` and the other module constants.
 
+## The type parameter
+
+A validator is generic in the type of the value it can be called with:
+`BaseValidator[str]` accepts a `str`. `ValidatorType[str]` is
+`Callable[[str], None]`; a bare `ValidatorType` means `Callable[[Any], None]`
+(under `mypy --strict`, with `disallow_any_generics`, write `ValidatorType[t.Any]`
+and `BaseValidator[t.Any]` instead).
+The parameter is contravariant: a validator of `Any` or `Sized` fits where a
+validator of `str` is expected. It describes the input, not a result: a
+validator returns nothing. Only the annotations carry it; nothing changes at
+run time. See [what the type parameter means](explanation.md).
+
 ## Validators of values
 
 ### `NoneValidator()`
 
-- Valid: `None`. Code `NONE`, no details.
+- Valid: `None`. Code `NONE`, no details. Accepts `Any`.
 
 ### `TypesValidator(*types)`
 
 - Valid: an instance of one of `types` (`isinstance`). Code `TYPE`, details:
-  the tuple of the types.
+  the tuple of the types. Accepts `Any`.
 
 ### `ValuesSetValidator(*values)`
 
 - Valid: a value equal to one of `values` (`in`). Code `VALUES`, details:
-  the tuple of the values.
+  the tuple of the values. `ValuesSetValidator[ValueType]` accepts the
+  type of its values.
 
 ### `NumericValidator(min=None, is_min_included=False, max=None, is_max_included=False)`
 
@@ -50,24 +63,29 @@ generated from the code is built by `make doc` into `docs/build/` (open
 - `AssertionError` when both bounds are `None` or `min > max`.
 - Code `RANGE`, details: `min`, `is_min_included`, `max`, `is_max_included`.
 - It does not check the type: `"x"` raises the `TypeError` of the comparison.
+- `NumericValidator[NumericType]` accepts the type of its bounds.
 
 ### `SizeValidator(size)`
 
 - Valid: a value with `len(value) == size`. Code `SIZE`, details: the size.
+  Accepts `Sized`.
 
 ### `SizeRangeValidator(max, min=0)`
 
 - Valid: a value with `min <= len(value) <= max`. Note the order: the
   maximum comes first. Code `SIZE_RANGE`, details: `min`, `max`.
 - `AssertionError` for a negative bound or `min > max`.
+- Accepts `Sized`.
 
 ### `StringRegexValidator(pattern)`
 
 - Valid: a string that `re.match` matches with `pattern`: the match is
   anchored at the start only, so end the pattern with `$` to check the whole
-  string. Code `REGEX`, details: the pattern.
+  string. Code `REGEX`, details: the pattern. Accepts `str`.
 
 ## Validators of structures
+
+All of them accept `Any`: they check the type of the value themselves.
 
 Each one checks the type first, then the size when it takes one, then the
 items.
@@ -128,9 +146,10 @@ one; they never change):
 
 ## Bases and the report
 
-### `BaseValueValidator`
+### `BaseValueValidator[ValueType]`
 
-- The base of a validator of one check: implement `validate(value)`. See
+- The base of a validator of one check: implement `validate(value)`, with
+  the value annotated as `ValueType`. See
   [write a custom validator](how-to/custom-validators.md).
 
 ### `BaseValidator`
@@ -142,24 +161,25 @@ one; they never change):
     `named()` or `None`;
   - `explain(err, visitor)`: the report of an error this validator raised;
   - `describe(err)`: the text of an error of the own check;
-  - the operators `&`, `|`, `~`.
+  - the operators `&`, `|`, `~`; `&` and `|` give a validator of the
+    type both operands accept.
 - The codes `INVERTED` (`~`) and `ANY_OF` (`|`) are reserved. The error of
   `|` is `("ANY_OF", owner, value, *errors)`: the errors of the alternatives in
   the order they are written; `owner` is the `AnyOfValidator`. The error of
   `~` is `("INVERTED", owner, value)`; `owner` is the `NotValidator`. A
   subclass of `BaseValueValidator` cannot take these codes.
 
-### `AllOfValidator(*members)`
+### `AllOfValidator[ValueType](*members)`
 
 - Valid: a value that passes every member, checked in order. It has no code
   of its own: the error of a member goes up as it is.
 
-### `AnyOfValidator(*members)`
+### `AnyOfValidator[ValueType](*members)`
 
 - Valid: a value that passes any member; the first one that passes ends the
   check. Code `ANY_OF`, details: the error of every member.
 
-### `NotValidator(member)`
+### `NotValidator[ValueType](member)`
 
 - Valid: a value the member rejects with a `ValueError`. Code `INVERTED`, no
   details.

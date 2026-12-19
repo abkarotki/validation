@@ -12,13 +12,12 @@ import re
 import typing as t
 
 from .errors import UNKNOWN, ErrorVisitor, ResultType
-from .interfaces import ValidatorInterface
+from .interfaces import ValidatorInterface, ValidatorType, ValueTypeVar
 
-if t.TYPE_CHECKING:
-    from .interfaces import ValidatorType
+OperandTypeVar = t.TypeVar("OperandTypeVar")
 
 
-class BaseValidator(ValidatorInterface):
+class BaseValidator(ValidatorInterface[ValueTypeVar]):
 
     ERR_CODE: str = "BASE"
     ERR_INVERTED: str = "INVERTED"
@@ -47,27 +46,75 @@ class BaseValidator(ValidatorInterface):
         """The rule name of own violations."""
         return self._name or self.rule_name
 
-    def __and__(self, other: "ValidatorType") -> "AllOfValidator":
+    @t.overload
+    def __and__(
+        self: "BaseValidator[OperandTypeVar]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AllOfValidator[OperandTypeVar]": ...
+
+    @t.overload
+    def __and__(
+        self: "BaseValidator[t.Sized]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AllOfValidator[OperandTypeVar]": ...
+
+    def __and__(self, other):
         return AllOfValidator(
             *_expand(self, AllOfValidator), *_expand(other, AllOfValidator)
         )
 
-    def __rand__(self, other: "ValidatorType") -> "AllOfValidator":
+    @t.overload
+    def __rand__(
+        self: "BaseValidator[OperandTypeVar]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AllOfValidator[OperandTypeVar]": ...
+
+    @t.overload
+    def __rand__(
+        self: "BaseValidator[t.Sized]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AllOfValidator[OperandTypeVar]": ...
+
+    def __rand__(self, other):
         return AllOfValidator(
             *_expand(other, AllOfValidator), *_expand(self, AllOfValidator)
         )
 
-    def __or__(self, other: "ValidatorType") -> "AnyOfValidator":
+    @t.overload
+    def __or__(
+        self: "BaseValidator[OperandTypeVar]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AnyOfValidator[OperandTypeVar]": ...
+
+    @t.overload
+    def __or__(
+        self: "BaseValidator[t.Sized]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AnyOfValidator[OperandTypeVar]": ...
+
+    def __or__(self, other):
         return AnyOfValidator(
             *_expand(self, AnyOfValidator), *_expand(other, AnyOfValidator)
         )
 
-    def __ror__(self, other: "ValidatorType") -> "AnyOfValidator":
+    @t.overload
+    def __ror__(
+        self: "BaseValidator[OperandTypeVar]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AnyOfValidator[OperandTypeVar]": ...
+
+    @t.overload
+    def __ror__(
+        self: "BaseValidator[t.Sized]",
+        other: "ValidatorType[OperandTypeVar]",
+    ) -> "AnyOfValidator[OperandTypeVar]": ...
+
+    def __ror__(self, other):
         return AnyOfValidator(
             *_expand(other, AnyOfValidator), *_expand(self, AnyOfValidator)
         )
 
-    def __invert__(self) -> "BaseValidator":
+    def __invert__(self) -> "BaseValidator[ValueTypeVar]":
         return NotValidator(self)
 
     def named(self, name: str) -> t.Self:
@@ -108,7 +155,7 @@ class BaseValidator(ValidatorInterface):
 _ALIASES: set[t.Any] = set()
 
 
-class BaseValueValidator(BaseValidator):
+class BaseValueValidator(BaseValidator[ValueTypeVar]):
     @classmethod
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -129,14 +176,14 @@ class BaseValueValidator(BaseValidator):
             setattr(cls, "__call__", alias)
             _ALIASES.add(alias)
 
-    def __call__(self, value: t.Any):
+    def __call__(self, value: ValueTypeVar):
         self.validate(value)
 
-    def validate(self, value: t.Any):
+    def validate(self, value: ValueTypeVar):
         raise NotImplementedError(f"{self.__class__}.validate")
 
 
-class AllOfValidator(BaseValidator):
+class AllOfValidator(BaseValidator[ValueTypeVar]):
     """Passes a value that passes all of its members, checked in order.
 
     It has no violations of its own: the error of a member goes up as it
@@ -144,8 +191,8 @@ class AllOfValidator(BaseValidator):
     the items to the constructor instead of combining them one by one.
     """
 
-    def __init__(self, *members: "ValidatorType"):
-        self._members: tuple["ValidatorType", ...] = members
+    def __init__(self, *members: "ValidatorType[ValueTypeVar]"):
+        self._members: tuple["ValidatorType[ValueTypeVar]", ...] = members
 
     @property
     def name(self) -> str:
@@ -160,22 +207,22 @@ class AllOfValidator(BaseValidator):
             return getattr(self._members[0], "name", None) or self.rule_name
         return self.rule_name
 
-    def __call__(self, value: t.Any):
+    def __call__(self, value: ValueTypeVar):
         for member in self._members:
             member(value)
 
 
-class AnyOfValidator(BaseValidator):
+class AnyOfValidator(BaseValidator[ValueTypeVar]):
     """Passes a value that passes any of its members, checked in order.
 
     When all fail it raises `ValueError(ERR_ANY_OF, self, value, *errors)`
     with the error of each member.
     """
 
-    def __init__(self, *members: "ValidatorType"):
-        self._members: tuple["ValidatorType", ...] = members
+    def __init__(self, *members: "ValidatorType[ValueTypeVar]"):
+        self._members: tuple["ValidatorType[ValueTypeVar]", ...] = members
 
-    def __call__(self, value: t.Any):
+    def __call__(self, value: ValueTypeVar):
         errors: list[ValueError] = []
         for member in self._members:
             try:
@@ -200,11 +247,11 @@ class AnyOfValidator(BaseValidator):
         )
 
 
-class NotValidator(BaseValidator):
+class NotValidator(BaseValidator[ValueTypeVar]):
     """Passes a value its member rejects with a `ValueError`."""
 
-    def __init__(self, member: "ValidatorType"):
-        self._member: "ValidatorType" = member
+    def __init__(self, member: "ValidatorType[ValueTypeVar]"):
+        self._member: "ValidatorType[ValueTypeVar]" = member
 
     @property
     def name(self) -> str:
@@ -213,14 +260,14 @@ class NotValidator(BaseValidator):
             return self._name
         return getattr(self._member, "name", None) or self.rule_name
 
-    def __call__(self, value: t.Any):
+    def __call__(self, value: ValueTypeVar):
         try:
             self._member(value)
         except ValueError:
             return
         raise ValueError(self.ERR_INVERTED, self, value)
 
-    def __invert__(self) -> BaseValidator:
+    def __invert__(self) -> BaseValidator[ValueTypeVar]:
         member = self._member
         if (
             type(self) is NotValidator

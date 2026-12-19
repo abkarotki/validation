@@ -63,7 +63,10 @@ titled("Adam")  # valid
 ```
 
 The function may stand on either side: `is_titled & vp.str_type_validator`
-works too, and the function runs first.
+works too, and the function runs first, so it must cope with whatever
+value comes (put the type check on the left of the function). The type
+checker takes the input type of the function: `titled` above accepts a
+`str`.
 
 ## The order of the checks
 
