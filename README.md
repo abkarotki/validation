@@ -178,13 +178,30 @@ person_data_validator({"name": "John", "surname": "smith", "age": 18})  # error.
 And so on...
 
 ### Errors
-A failed check raises `ValidationError`, a subclass of `ValueError`, so
-`except ValueError` still works. The first failure stops the check. The error
-holds one `Violation` (`err.violation`):
+A failed check raises a plain `ValueError` (the first failure stops the
+check) of one shape:
 
+```
+ValueError(code, owner, value, *details)
+```
+
+`code` is a string constant of the validator class (`"TYPE"`, `"SIZE"`,
+`"SIZE_RANGE"`, `"RANGE"`, `"REGEX"`, `"VALUES"`, `"NONE"`, ...), `owner` is
+the validator that raised it, `value` is the checked value and `details` are
+the parameters of the check (the expected size, the pattern). A structure
+puts the failed item, its key or index and the inner error there:
+`("DICT_ITEM", owner, item, key, inner_err)`. A failed `|` raises
+`("ANY_OF", owner, value, *errors)`, an inverted one `("INVERTED", owner,
+value)`, a failed map key `("MAP_KEY", owner, key, key, inner_err)`.
+
+The check builds no text and no report: it is done only on demand by
+`explain`, which takes the error and an `ErrorVisitor` and returns what the
+visitor builds. `ViolationBuilder` builds a tree of `Violation`:
+
+- `code`: the code of the error, a stable key for clients and translations;
 - `rule`: the name of the rule (`type`, `size`, `size_range`, `range`,
   `regex`, `values`, `none`, `any_of`, `not_<rule>` for an inverted one, or
-  the name of a user function);
+  the name of a user function); `.named()` changes it;
 - `message`: a human-readable text;
 - `path`: the keys and indexes to the failed item, outermost first; a failed
   map key ends with `"<key>"`;
@@ -193,8 +210,9 @@ holds one `Violation` (`err.violation`):
 - `alternatives`: the violations of every variant of a failed `|`.
 
 ```python
-from validation import DictValidator, ListValidator, ValidationError
-from validation import SizeValidator, StringRegexValidator
+from validation import DictValidator, ListValidator, SizeValidator
+from validation import StringRegexValidator
+from validation.builders import ViolationBuilder
 import validation.presets as vp
 
 v = DictValidator(
@@ -202,44 +220,99 @@ v = DictValidator(
 )
 try:
     v({"tags": ["ok", "BAD"]})
-except ValidationError as err:
-    print(err)  # tags.1: Value does not match with regex pattern '^[a-z]+$' [regex]
-    print(err.violation.path)  # ("tags", 1)
+except ValueError as err:
+    violation = v.explain(err, ViolationBuilder())
+    print(violation.code)  # REGEX
+    print(violation.path)  # ("tags", 1)
+    print(violation.message)  # Value does not match with regex pattern '^[a-z]+$'
 
 length = SizeValidator(3).named("length")  # a clone with its own rule name
 ```
-A plain `ValueError` raised by a function in a combination becomes a
-violation with the function name as the rule.
+Valid data never touches `explain`: it costs nothing. Call `explain` on the
+validator that raised the error (the root of the check).
+
+An error of another shape (a plain function, an own exception class) is
+not wrapped: the visitor gets it as `foreign`, and `ViolationBuilder` makes a
+`Violation` with the code `"FOREIGN"`, the name of the function or the
+validator as the rule and the first argument as the message.
+
+The raw error holds the values and the validators in `args`. Convert it with
+`explain` before logging, serializing or pickling it, or the values go
+with it.
+
+Your own report format is an `ErrorVisitor` subclass. It has one method for
+each kind of failure: `leaf`, `inverted`, `any_of`, `item`, `map_key` and
+`foreign`; validators call them while decoding their errors.
+
+```python
+from validation import ErrorVisitor
+
+class LinesBuilder(ErrorVisitor[list[str]]):
+    def leaf(self, validator, err):
+        return [validator.describe(err)]
+
+    def item(self, validator, key, inner):
+        return [f"{key}: {text}" for text in inner]
+
+    def foreign(self, source, err, value):
+        return [str(err)]
+    # inverted, any_of and map_key are implemented the same way
+```
 
 ### Development custom validators
 The package provides a base class for creating custom validators: `BaseValueValidator`.
-Need to inherit it and implement the `validate` method. The method should call
-`self.fail(value, message)` if the value is invalid: it raises a `ValidationError`
-whose rule is the `rule_name` of the class (the class name in snake_case without
-`_validator` by default; set the class attribute `rule_name` to change it).
+Need to inherit it and implement the `validate` method. The method should
+raise `ValueError(self.ERR_CODE, self, value, *details)` if the value is
+invalid. `ERR_CODE` is the class name in UPPER_SNAKE without `_VALIDATOR`
+by default (`HelloWorldValidator` is `"HELLO_WORLD"`; set the class attribute
+to change it), and `rule_name` is its lower case. Override `describe` to
+give a message for a report: it gets the error and is called only on
+demand. The default message is the code.
 For example:
 ```python
 from validation import BaseValueValidator
+from validation.builders import ViolationBuilder
 
 class HelloWorldValidator(BaseValueValidator):
-    rule_name = "hello_world"
     _words = ("hello", "world")
 
     def validate(self, value: str):
         lowered_value = value.lower()
         for w in self._words:
             if w not in lowered_value:
-                self.fail(value, f"Value does not contain {w!r}")
+                raise ValueError(self.ERR_CODE, self, value, w)
+
+    def describe(self, err: ValueError) -> str:
+        return f"Value does not contain {err.args[3]!r}"
 
 hw_validator = HelloWorldValidator()
 hw_validator("Hello, the greatest World!")  # ok
-hw_validator("Goodbye, world")  # ValidationError, rule "hello_world"
+try:
+    hw_validator("Goodbye, world")  # ValueError
+except ValueError as err:
+    violation = hw_validator.explain(err, ViolationBuilder())
+    print(violation.code, violation.rule)  # HELLO_WORLD hello_world
+    print(violation.message)  # Value does not contain 'hello'
 ```
-A plain `ValueError` raised by `validate` (or by a function used as a
-validator) is still accepted and wrapped into a `ValidationError`: the rule is
-the name of the function or the class and the message is the first argument.
-The original error stays chained as `__cause__`, so it may carry the value
-into a log if you put it in the arguments: prefer `self.fail`.
+Only a `ValueError` (or its subclass) takes part in `|`, `~` and `explain`.
+`_accept_own(visitor, err)` is reached only for an error of the shape
+`(code, self, value, ...)`; any other error (a `ValueError` of another
+shape, a subclass with its own `args`) is reported as foreign. An exception
+that is not a `ValueError` is not caught by `|`, `&` and `~` at all and
+propagates as it is. To report your own errors in another format, override
+`describe` or `_accept_own(visitor, err)`.
+
+A validator that holds other validators (a custom structural validator)
+descends into the inner error with `explain_error(inner, visitor, source,
+value)` (`from validation import explain_error`): `source` is the validator
+that ran the inner check and `value` the checked item. It returns what
+the visitor builds, or calls `visitor.foreign` for an error of another
+shape.
+
+The codes `"INVERTED"` and `"ANY_OF"` are reserved for the errors of `~`
+and `|`: a validator class whose `ERR_CODE` (set or derived from its name,
+as `AnyOfValidator`) equals one of them raises `TypeError` when it is
+defined.
 
 ### Validators combinations
 The package also provides functionality for combining validators into one.
@@ -319,9 +392,9 @@ NB #2: These validators do NOT accumulate ALL errors! they stop validation and r
 Validators are applied in the following order:
 1. The system runs ALL conjoined validators. In the same order as they were added.
 2. If the step is completed successfully, the system ignores disjoined validators.
-3. Otherwize a `ValidationError` happens, the system will try to apply disjoined validators. In the same order as they were added. If no registered disjoined validators, the system will raise this caught error.
-4. During running disjoined validators, the system will accumulate all `ValidationError` from all failed checks. It stops on the first successful validation.
-5. In case ALL disjoined validators failed, the system will raise the `ValidationError` wrapper with all accumulated errors.
+3. Otherwize a `ValueError` happens, the system will try to apply disjoined validators. In the same order as they were added. If no registered disjoined validators, the system will raise this caught error.
+4. During running disjoined validators, the system will accumulate all `ValueError` from all failed checks. It stops on the first successful validation.
+5. In case ALL disjoined validators failed, the system will raise `ValueError("ANY_OF", validator, value, *errors)` with all accumulated errors.
 
 Internally, every validator is the following structure:
 ```python

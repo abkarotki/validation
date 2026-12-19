@@ -34,6 +34,13 @@ extensions: list[str] = [
     "sphinx.ext.napoleon",
 ]
 
+# The annotations that name BaseValidator are strings (the class is imported
+# under TYPE_CHECKING), and it is documented twice: in `validation` and in
+# `validation.base`. A fixed target keeps the cross-reference unambiguous.
+autodoc_type_aliases: dict[str, str] = {
+    "BaseValidator": "validation.base.BaseValidator",
+}
+
 # Add any paths that contain templates here, relative to this directory.
 templates_path: list[str] = ["_templates"]
 

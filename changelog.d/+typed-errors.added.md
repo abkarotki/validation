@@ -1,1 +1,1 @@
-Added `ValidationError` (a `ValueError`) and `Violation` with the rule name, message, path and value type; `BaseValueValidator.fail`, `BaseValidator.name`, `BaseValidator.named` to set a rule name, and the class attribute `rule_name`.
+Added `Violation` and `ViolationBuilder` in `validation.builders`, `ErrorVisitor`, `BaseValidator.explain`, `accept` and `describe` to build a report of an error on demand, `BaseValidator.name`, `BaseValidator.named` to set a rule name, and the class attributes `rule_name` and `ERR_CODE`.

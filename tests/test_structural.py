@@ -3,6 +3,7 @@ from unittest import TestCase
 
 import validation.presets as vp
 from validation import (
+    BaseValueValidator,
     DictValidator,
     ListValidator,
     MapValidator,
@@ -12,8 +13,13 @@ from validation import (
     SizeValidator,
     StringRegexValidator,
     TupleValidator,
-    ValidationError,
     ValuesSetValidator,
+)
+from validation.structural import (
+    CollectionItemsValidator,
+    DictValueValidator,
+    MapItemsValidator,
+    TupleValueValidator,
 )
 
 if t.TYPE_CHECKING:
@@ -37,12 +43,20 @@ class TupleValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             v((True, 1))
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v((True, "wrong", 1))
-        violation = err_cm.exception.violation
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, (1,))
-        self.assertEqual(violation.value_type, "str")
+        err = err_cm.exception
+        self.assertIs(type(err), ValueError)
+        code, owner, item, index, inner = err.args
+        self.assertEqual(code, "TUPLE_ITEM")
+        self.assertIsInstance(owner, TupleValueValidator)
+        self.assertEqual(item, "wrong")
+        self.assertEqual(index, 1)
+        self.assertIs(type(inner), ValueError)
+        self.assertEqual(
+            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
+        )
+        self.assertIs(err.__cause__, inner)
 
         iv = ~v
         iv("not-tuple")
@@ -74,12 +88,19 @@ class ListValidatorTestCase(TestCase):
 
         v([1, 2, 3])
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v([1, 2, "wrong"])
-        violation = err_cm.exception.violation
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, (2,))
-        self.assertEqual(violation.value_type, "str")
+        err = err_cm.exception
+        self.assertIs(type(err), ValueError)
+        code, owner, item, index, inner = err.args
+        self.assertEqual(code, "COLLECTION_ITEM")
+        self.assertIsInstance(owner, CollectionItemsValidator)
+        self.assertEqual(item, "wrong")
+        self.assertEqual(index, 2)
+        self.assertEqual(
+            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
+        )
+        self.assertIs(err.__cause__, inner)
 
         iv = ~v
         iv("not-list")
@@ -165,19 +186,31 @@ class MapValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             v("not-map")
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v({"a": 1, "b": "wrong"})
-        violation = err_cm.exception.violation
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, ("b",))
-        self.assertEqual(violation.value_type, "str")
+        err = err_cm.exception
+        self.assertIs(type(err), ValueError)
+        code, owner, item, key, inner = err.args
+        self.assertEqual(code, "MAP_VALUE")
+        self.assertIsInstance(owner, MapItemsValidator)
+        self.assertEqual(item, "wrong")
+        self.assertEqual(key, "b")
+        self.assertEqual(
+            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
+        )
+        self.assertIs(err.__cause__, inner)
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v({"a": 1, 2: 3})
-        violation = err_cm.exception.violation
-        self.assertEqual(violation.rule, "type")
-        self.assertEqual(violation.path, (2, "<key>"))
-        self.assertEqual(violation.value_type, "int")
+        err = err_cm.exception
+        self.assertIs(type(err), ValueError)
+        code, owner, item, key, inner = err.args
+        self.assertEqual(code, "MAP_KEY")
+        self.assertIsInstance(owner, MapItemsValidator)
+        self.assertEqual(item, 2)
+        self.assertEqual(key, 2)
+        self.assertEqual(inner.args, ("TYPE", vp.str_type_validator, 2, (str,)))
+        self.assertIs(err.__cause__, inner)
 
         iv = ~v
 
@@ -252,12 +285,19 @@ class DictValidatorTestCase(TestCase):
 
         v({"name": "John", "surname": "Doe", "sex": "male", "age": 25})
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v({"name": "Adam", "surname": "Smith", "age": 34})
-        violation = err_cm.exception.violation
-        self.assertEqual(violation.rule, "values")
-        self.assertEqual(violation.path, ("sex",))
-        self.assertEqual(violation.value_type, "NoneType")
+        err = err_cm.exception
+        self.assertIs(type(err), ValueError)
+        code, owner, item, key, inner = err.args
+        self.assertEqual(code, "DICT_ITEM")
+        self.assertIsInstance(owner, DictValueValidator)
+        self.assertIsNone(item)
+        self.assertEqual(key, "sex")
+        self.assertEqual(
+            inner.args, ("VALUES", sex_validator, None, ("male", "female"))
+        )
+        self.assertIs(err.__cause__, inner)
 
     def test_extension(self):
         name_validator = StringRegexValidator(pattern=r"[A-Z][a-z]+")
@@ -273,3 +313,139 @@ class DictValidatorTestCase(TestCase):
 
         with self.assertRaises(ValueError):
             v({"name": "Adam", "surname": "smith"})
+
+
+PLAIN_ERROR = ValueError("plain message")
+
+
+class OwnError(ValueError):
+    pass
+
+
+OWN_ERROR = OwnError("own message")
+
+
+def raising_plain(value: t.Any) -> None:
+    raise PLAIN_ERROR
+
+
+def raising_own(value: t.Any) -> None:
+    raise OWN_ERROR
+
+
+class ItemsShapeTestCase(TestCase):
+    def test_the_set_item_error_has_the_enumeration_index(self):
+        v = SetValidator(item_validator=vp.int_type_validator)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"wrong"})
+
+        code, owner, item, index, inner = err_cm.exception.args
+        self.assertEqual(code, "COLLECTION_ITEM")
+        self.assertIsInstance(owner, CollectionItemsValidator)
+        self.assertEqual(item, "wrong")
+        self.assertEqual(index, 0)
+        self.assertEqual(inner.args[0], "TYPE")
+
+    def test_the_nested_errors_chain_down_to_the_leaf(self):
+        v = DictValidator(tags=ListValidator(vp.str_type_validator))
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"tags": ["a", 1]})
+
+        outer = err_cm.exception
+        self.assertEqual(outer.args[0], "DICT_ITEM")
+        self.assertEqual(outer.args[3], "tags")
+        middle = outer.args[4]
+        self.assertIs(outer.__cause__, middle)
+        self.assertEqual(middle.args[0], "COLLECTION_ITEM")
+        self.assertEqual(middle.args[3], 1)
+        leaf = middle.args[4]
+        self.assertIs(middle.__cause__, leaf)
+        self.assertEqual(leaf.args, ("TYPE", vp.str_type_validator, 1, (str,)))
+
+    def test_a_missing_dict_key_is_the_item_none(self):
+        v = DictValidator(a=vp.int_type_validator)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({})
+
+        code, _, item, key, _ = err_cm.exception.args
+        self.assertEqual((code, item, key), ("DICT_ITEM", None, "a"))
+
+    def test_a_valid_structure_raises_nothing(self):
+        DictValidator(a=ListValidator(vp.int_type_validator))({"a": [1]})
+        TupleValidator(vp.int_type_validator)((1,))
+        MapValidator(vp.str_type_validator, vp.int_type_validator)({"a": 1})
+
+
+class FunctionErrorsInStructuresTestCase(TestCase):
+    def test_a_function_error_of_a_dict_item_is_the_inner_error(self):
+        v = DictValidator(a=raising_plain)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": 1})
+
+        err = err_cm.exception
+        self.assertEqual(err.args[0], "DICT_ITEM")
+        self.assertEqual(err.args[2:4], (1, "a"))
+        self.assertIs(err.args[4], PLAIN_ERROR)
+        self.assertIs(err.__cause__, PLAIN_ERROR)
+
+    def test_a_function_error_of_a_list_item_is_the_inner_error(self):
+        v = ListValidator(raising_plain)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v([5])
+
+        self.assertEqual(err_cm.exception.args[0], "COLLECTION_ITEM")
+        self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)
+
+    def test_a_function_error_of_a_tuple_item_is_the_inner_error(self):
+        v = TupleValidator(raising_plain)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v((5,))
+
+        self.assertEqual(err_cm.exception.args[0], "TUPLE_ITEM")
+        self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)
+
+    def test_a_function_error_of_a_map_value_is_the_inner_error(self):
+        v = MapValidator(vp.str_type_validator, raising_plain)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"k": 5})
+
+        self.assertEqual(err_cm.exception.args[0], "MAP_VALUE")
+        self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)
+
+    def test_a_function_error_of_a_map_key_is_the_inner_error(self):
+        v = MapValidator(raising_plain, vp.int_type_validator)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"k": 5})
+
+        self.assertEqual(err_cm.exception.args[0], "MAP_KEY")
+        self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)
+
+    def test_an_own_error_class_of_a_function_is_kept_as_it_is(self):
+        v = DictValidator(a=raising_own)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": 1})
+
+        inner = err_cm.exception.args[4]
+        self.assertIs(inner, OWN_ERROR)
+        self.assertIs(type(inner), OwnError)
+
+    def test_a_validator_raising_a_plain_error_is_kept_as_it_is(self):
+        class PlainRaisingValidator(BaseValueValidator):
+            def validate(self, value: t.Any) -> None:
+                raise PLAIN_ERROR
+
+        v = ListValidator(PlainRaisingValidator())
+
+        with self.assertRaises(ValueError) as err_cm:
+            v([1])
+
+        self.assertIs(err_cm.exception.args[4], PLAIN_ERROR)

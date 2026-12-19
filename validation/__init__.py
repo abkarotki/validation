@@ -10,10 +10,10 @@ __all__ = (
     "AUTHOR",
     "AUTHOR_EMAIL",
     "ValidatorInterface",
-    "Violation",
-    "ValidationError",
+    "ErrorVisitor",
     "BaseValidator",
     "BaseValueValidator",
+    "explain_error",
     "ValidatorType",
     "NoneValidator",
     "TypesValidator",
@@ -31,7 +31,7 @@ __all__ = (
 
 from importlib.metadata import version as _dist_version
 
-from .base import BaseValidator, BaseValueValidator
+from .base import BaseValidator, BaseValueValidator, explain_error
 from .common import (
     NoneValidator,
     SizeRangeValidator,
@@ -39,7 +39,7 @@ from .common import (
     TypesValidator,
     ValuesSetValidator,
 )
-from .errors import ValidationError, Violation
+from .errors import ErrorVisitor
 from .interfaces import ValidatorInterface, ValidatorType
 from .numeric import NumericValidator
 from .strings import StringRegexValidator

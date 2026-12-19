@@ -4,7 +4,6 @@ from decimal import Decimal
 from unittest import TestCase
 
 import validation.presets as vp
-from validation import ValidationError
 
 if t.TYPE_CHECKING:
     ...
@@ -16,22 +15,23 @@ class PresetsTestCase(TestCase):
         v = vp.none_validator
         v(None)
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             vp.none_validator(True)
-        err = err_cm.exception
-        self.assertEqual(err.violation.rule, "none")
-        self.assertEqual(err.violation.message, "Value is not None")
-        self.assertEqual(err.violation.value_type, "bool")
+        self.assertEqual(err_cm.exception.args, ("NONE", v, True))
 
         iv = ~v
         iv(1)
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             iv(None)
-        err = err_cm.exception
-        self.assertEqual(err.violation.rule, "not_none")
-        self.assertEqual(err.violation.message, "Inverted validator")
-        self.assertEqual(err.violation.value_type, "NoneType")
+        self.assertEqual(err_cm.exception.args, ("INVERTED", iv, None))
+
+    def test_type_preset_fails_with_its_type_code(self):
+        v = vp.int_type_validator
+
+        with self.assertRaises(ValueError) as err_cm:
+            v("not-int")
+        self.assertEqual(err_cm.exception.args, ("TYPE", v, "not-int", (int,)))
 
     def test_bool_validator(self):
         v = vp.bool_type_validator

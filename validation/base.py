@@ -1,6 +1,7 @@
 __all__ = (
     "BaseValidator",
     "BaseValueValidator",
+    "explain_error",
 )
 
 import logging
@@ -8,7 +9,7 @@ import pickle
 import re
 import typing as t
 
-from .errors import ValidationError, Violation
+from .errors import UNKNOWN, ErrorVisitor, ResultType
 from .interfaces import ValidatorInterface
 
 if t.TYPE_CHECKING:
@@ -19,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 
 class BaseValidator(ValidatorInterface):
+
+    ERR_CODE: str = "BASE"
+    ERR_INVERTED: str = "INVERTED"
+    ERR_ANY_OF: str = "ANY_OF"
 
     rule_name: str = "base"
 
@@ -31,15 +36,28 @@ class BaseValidator(ValidatorInterface):
     @classmethod
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
+        if "ERR_CODE" not in cls.__dict__:
+            name = re.sub(r"(?<!^)(?=[A-Z])", "_", cls.__name__).upper()
+            cls.ERR_CODE = name.removesuffix("_VALIDATOR")
         if "rule_name" not in cls.__dict__:
-            name = re.sub(r"(?<!^)(?=[A-Z])", "_", cls.__name__).lower()
-            cls.rule_name = name.removesuffix("_validator")
+            cls.rule_name = cls.ERR_CODE.lower()
+        if cls.ERR_CODE in (cls.ERR_INVERTED, cls.ERR_ANY_OF):
+            raise TypeError(
+                f"{cls.__name__}: the code {cls.ERR_CODE!r} is reserved for "
+                "the errors of inversion and disjunction; set another "
+                "ERR_CODE"
+            )
 
     def __new__(cls, *args, **kwargs):
         instance = super().__new__(cls)
         instance._conjoined = []
         instance._disjoined = []
         return instance
+
+    @property
+    def own_name(self) -> t.Optional[str]:
+        """The name set by ``named``, ``None`` if there is none."""
+        return self._name
 
     @property
     def name(self) -> str:
@@ -54,13 +72,7 @@ class BaseValidator(ValidatorInterface):
                 raise err
         else:
             if not self._is_direct:
-                raise ValidationError(
-                    Violation(
-                        rule=f"not_{self.name}",
-                        message="Inverted validator",
-                        value_type=type(value).__name__,
-                    )
-                )
+                raise ValueError(self.ERR_INVERTED, self, value)
 
     def __and__(self, other: "ValidatorType") -> t.Self:
         new = self.clone()
@@ -119,6 +131,36 @@ class BaseValidator(ValidatorInterface):
         new._name = name
         return new
 
+    def explain(
+        self, err: ValueError, visitor: ErrorVisitor[ResultType]
+    ) -> ResultType:
+        """Builds a report of an error this validator raised."""
+        return explain_error(err, visitor, self)
+
+    def accept(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        """Decodes an error whose owner is this validator."""
+        code = err.args[0]
+        if code == self.ERR_INVERTED:
+            return visitor.inverted(self, err)
+        if code == self.ERR_ANY_OF:
+            value = err.args[2]
+            sources = [self, *self._disjoined]
+            return visitor.any_of(
+                self,
+                err,
+                [
+                    explain_error(_err, visitor, _src, value)
+                    for _src, _err in zip(sources, err.args[3:])
+                ],
+            )
+        return self._accept_own(visitor, err)
+
+    def describe(self, err: ValueError) -> str:
+        """The text of an error of the own check, built on demand."""
+        return str(err.args[0])
+
     def conjoin(self, *args: "ValidatorType"):
         self._check_is_final()
         self._conjoined.extend(args)
@@ -134,6 +176,11 @@ class BaseValidator(ValidatorInterface):
     def set_final(self):
         self._is_final = True
 
+    def _accept_own(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        return visitor.leaf(self, err)
+
     def _do_validate(self, value: t.Any):
         try:
             self._do_conjunctions_validate(value=value)
@@ -144,32 +191,18 @@ class BaseValidator(ValidatorInterface):
 
     def _do_conjunctions_validate(self, value: t.Any):
         for validator in self._conjoined:
-            try:
-                validator(value)
-            except ValidationError:
-                raise
-            except ValueError as err:
-                raise _to_error(validator, err, value) from err
+            validator(value)
 
     def _do_disjunctions_validate(self, value: t.Any, error: ValueError):
-        violations: list[Violation] = [t.cast(ValidationError, error).violation]
+        errors_acc: list[ValueError] = [error]
         for validator in self._disjoined:
             try:
                 validator(value)
-            except ValidationError as err:
-                violations.append(err.violation)
             except ValueError as err:
-                violations.append(_to_error(validator, err, value).violation)
+                errors_acc.append(err)
             else:
                 return None
-        raise ValidationError(
-            Violation(
-                rule=self._name or "any_of",
-                message="Value does not match any of the alternatives",
-                value_type=type(value).__name__,
-                alternatives=tuple(violations),
-            )
-        )
+        raise ValueError(self.ERR_ANY_OF, self, value, *errors_acc)
 
     def _check_is_final(self):
         if self._is_final:
@@ -186,29 +219,21 @@ class BaseValueValidator(BaseValidator):
     def validate(self, value: t.Any):
         raise NotImplementedError(f"{self.__class__}.validate")
 
-    def fail(self, value: t.Any, message: str) -> t.NoReturn:
-        raise ValidationError(
-            Violation(
-                rule=self.name,
-                message=message,
-                value_type=type(value).__name__,
-            )
-        )
 
+def explain_error(
+    err: ValueError,
+    visitor: ErrorVisitor[ResultType],
+    source: t.Any,
+    value: t.Any = UNKNOWN,
+) -> ResultType:
+    """Builds a report of an error by the validator that raised it.
 
-def _to_error(
-    validator: "ValidatorType", err: ValueError, value: t.Any
-) -> ValidationError:
-    """Wraps a plain ValueError of a validator or a function."""
-    owner = getattr(validator, "__self__", None)
-    if isinstance(owner, BaseValidator):
-        rule = owner.name
-    else:
-        rule = getattr(validator, "__name__", type(validator).__name__)
-    return ValidationError(
-        Violation(
-            rule=rule,
-            message=str(err.args[0]) if err.args else "",
-            value_type=type(value).__name__,
-        )
-    )
+    An error of another shape goes to `visitor.foreign` with `source`, the
+    nearest known thing that ran, and `value`.
+    """
+    args = err.args
+    if len(args) >= 3 and isinstance(args[0], str):
+        owner = args[1]
+        if isinstance(owner, BaseValidator):
+            return owner.accept(visitor, err)
+    return visitor.foreign(source, err, value)

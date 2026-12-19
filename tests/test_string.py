@@ -1,7 +1,7 @@
 import typing as t
 from unittest import TestCase
 
-from validation import StringRegexValidator, ValidationError
+from validation import StringRegexValidator
 
 if t.TYPE_CHECKING:
     ...
@@ -12,20 +12,20 @@ class StringRegexValidatorTestCase(TestCase):
         v = StringRegexValidator(r"^[a-z]{5}$")
         v("valid")
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             v("WRONG")
-        err = err_cm.exception
-        self.assertEqual(err.violation.rule, "regex")
-        self.assertTrue(err.violation.message)
-        self.assertEqual(err.violation.value_type, "str")
-        self.assertEqual(err.violation.path, ())
+        self.assertIs(type(err_cm.exception), ValueError)
+        self.assertEqual(
+            err_cm.exception.args, ("REGEX", v, "WRONG", r"^[a-z]{5}$")
+        )
 
         iv = ~v
         iv("VALID")
 
-        with self.assertRaises(ValidationError) as err_cm:
+        with self.assertRaises(ValueError) as err_cm:
             iv("wrong")
-        err = err_cm.exception
-        self.assertEqual(err.violation.rule, "not_regex")
-        self.assertEqual(err.violation.message, "Inverted validator")
-        self.assertEqual(err.violation.value_type, "str")
+        self.assertEqual(err_cm.exception.args, ("INVERTED", iv, "wrong"))
+
+    def test_code_and_rule(self):
+        self.assertEqual(StringRegexValidator.ERR_CODE, "REGEX")
+        self.assertEqual(StringRegexValidator("a").name, "regex")
