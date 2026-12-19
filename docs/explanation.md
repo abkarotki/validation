@@ -72,6 +72,14 @@ directly. Measure a combination before you rely on it, and order its parts by
 cost. See [performance](performance.md) for the comparison with other
 libraries.
 
+## Why a contract builds a validator of a dict
+
+`from_dataclass` returns a validator of the raw dict, not of an instance. The
+data comes as a dict (parsed JSON, a form) and must be checked before an
+object is built: the constructor of a dataclass checks nothing, and an
+object made of wrong data is already a wrong object. Validation passes or
+raises; filling the object is another job with its own builders.
+
 ## What the type parameter means
 
 `BaseValidator[str]` says what the validator can be called with: its input,

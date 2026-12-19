@@ -146,21 +146,21 @@ values.
 ## 6. A dict
 
 `DictValidator` takes the validator of every field by name. Put the pieces
-you built together, and add an optional e-mail: `vp.opt_str_type_validator`
-accepts a string or `None`.
+you built together, and add an e-mail that may be missing: wrap its
+validator in `OptionalKey`.
 
 ```python
-from validation import DictValidator
+from validation import DictValidator, OptionalKey
 
 profile = DictValidator(
     login=login,
     age=age,
     tags=tags,
-    email=vp.opt_str_type_validator,
+    email=OptionalKey(vp.opt_str_type_validator),
 )
 
 profile({"login": "john_1", "age": 30, "tags": ["python"], "email": None})  # valid
-profile({"login": "john_1", "age": 30, "tags": []})  # valid: no email is None
+profile({"login": "john_1", "age": 30, "tags": []})  # valid: no email
 try:
     profile({"login": "john_1", "age": -1, "tags": []})
 except ValueError:
@@ -173,9 +173,11 @@ It prints:
 the profile is rejected
 ```
 
-A field the dict does not have is checked as `None`, so `email` may be
-missing, while a missing `age` fails the type check. Fields the validator
-does not know are not checked.
+A field the dict does not have fails with the code `DICT_MISSING_KEY`, unless
+its validator is wrapped in `OptionalKey`: `email` may be missing, a missing
+`age` fails. A key that is present is always checked, `None` included
+(`opt_str_type_validator` accepts it). Fields the validator does not know are
+not checked.
 
 ## 7. Your own function
 
@@ -236,4 +238,6 @@ Value does not match with regex pattern '^[a-z]+$'
 - [Combine validators](how-to/combine.md): `|`, `~`, the order of the checks.
 - [Write a custom validator](how-to/custom-validators.md).
 - [Report errors](how-to/report-errors.md): your own format of a report.
+- [Validate from a dataclass](how-to/from-dataclass.md): a contract as a
+  dataclass.
 - [Reference](reference.md) lists every validator.

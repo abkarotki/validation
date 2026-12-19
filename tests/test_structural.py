@@ -1,3 +1,5 @@
+import copy
+import pickle
 import typing as t
 from unittest import TestCase
 
@@ -375,16 +377,16 @@ class DictValidatorTestCase(TestCase):
         v({"name": "John", "surname": "Doe", "sex": "male", "age": 25})
 
         with self.assertRaises(ValueError) as err_cm:
-            v({"name": "Adam", "surname": "Smith", "age": 34})
+            v({"name": "Adam", "surname": "Smith", "sex": "x", "age": 34})
         err = err_cm.exception
         self.assertIs(type(err), ValueError)
         code, owner, item, key, inner = err.args
         self.assertEqual(code, "DICT_ITEM")
         self.assertIsInstance(owner, DictValueValidator)
-        self.assertIsNone(item)
+        self.assertEqual(item, "x")
         self.assertEqual(key, "sex")
         self.assertEqual(
-            inner.args, ("VALUES", sex_validator, None, ("male", "female"))
+            inner.args, ("VALUES", sex_validator, "x", ("male", "female"))
         )
         self.assertIs(err.__cause__, inner)
 
@@ -496,14 +498,14 @@ class ItemsShapeTestCase(TestCase):
         self.assertIs(middle.__cause__, leaf)
         self.assertEqual(leaf.args, ("TYPE", vp.str_type_validator, 1, (str,)))
 
-    def test_a_missing_dict_key_is_the_item_none(self):
+    def test_a_missing_dict_key_is_its_own_error(self):
         v = DictValidator(a=vp.int_type_validator)
 
         with self.assertRaises(ValueError) as err_cm:
             v({})
 
-        code, _, item, key, _ = err_cm.exception.args
-        self.assertEqual((code, item, key), ("DICT_ITEM", None, "a"))
+        code, _, value, key = err_cm.exception.args
+        self.assertEqual((code, value, key), ("DICT_MISSING_KEY", {}, "a"))
 
     def test_a_valid_structure_raises_nothing(self):
         DictValidator(a=ListValidator(vp.int_type_validator))({"a": [1]})
@@ -603,3 +605,204 @@ class FunctionErrorsInStructuresTestCase(TestCase):
 
         self.assertEqual(violation.code, "FOREIGN")
         self.assertEqual(violation.rule, "list")
+
+
+class OptionalKeyTestCase(TestCase):
+    def test_it_is_exported_by_the_package_and_the_module(self):
+        from validation.structural import OptionalKey
+
+        self.assertIs(validation.OptionalKey, OptionalKey)
+        self.assertIn("OptionalKey", validation.__all__)
+
+    def test_a_missing_optional_key_passes(self):
+        v = DictValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.str_type_validator,
+        )
+
+        v({"b": "x"})
+        v({"a": 1, "b": "x"})
+
+    def test_a_present_optional_key_is_checked(self):
+        v = DictValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.str_type_validator,
+        )
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": "wrong", "b": "x"})
+        err = err_cm.exception
+
+        self.assertIs(type(err), ValueError)
+        self.assertEqual(err.args[0], "DICT_ITEM")
+        self.assertEqual(err.args[3], "a")
+        self.assertEqual(err.args[4].args[0], "TYPE")
+
+    def test_a_present_none_of_an_optional_key_is_checked(self):
+        v = DictValidator(a=validation.OptionalKey(vp.int_type_validator))
+
+        with self.assertRaises(ValueError):
+            v({"a": None})
+
+    def test_a_plain_key_beside_an_optional_one_is_required(self):
+        v = DictValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.int_type_validator,
+        )
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": 1})
+
+        self.assertEqual(err_cm.exception.args[0], "DICT_MISSING_KEY")
+        self.assertEqual(err_cm.exception.args[3], "b")
+
+    def test_a_missing_key_fails_whatever_its_validator_accepts(self):
+        v = DictValidator(a=vp.opt_int_type_validator)
+
+        v({"a": None})
+        v({"a": 1})
+        with self.assertRaises(ValueError) as err_cm:
+            v({})
+        err = err_cm.exception
+
+        self.assertIs(type(err), ValueError)
+        self.assertEqual(DictValueValidator.ERR_MISSING_KEY, "DICT_MISSING_KEY")
+        self.assertEqual(err.args[0], "DICT_MISSING_KEY")
+        self.assertIsInstance(err.args[1], DictValueValidator)
+        self.assertEqual(err.args[2], {})
+        self.assertEqual(err.args[3], "a")
+
+    def test_a_missing_key_is_reported_with_its_path(self):
+        inner = DictValidator(b=vp.opt_int_type_validator)
+        v = DictValidator(a=inner)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": {}})
+        violation = v.explain(err_cm.exception, ViolationBuilder())
+
+        self.assertEqual(violation.code, "DICT_MISSING_KEY")
+        self.assertEqual(violation.path, ("a", "b"))
+
+    def test_a_missing_key_is_reported_at_the_top_level(self):
+        v = DictValidator(a=vp.opt_int_type_validator)
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({})
+        violation = v.explain(err_cm.exception, ViolationBuilder())
+
+        self.assertEqual(violation.code, "DICT_MISSING_KEY")
+        self.assertEqual(violation.path, ("a",))
+
+    def test_a_missing_optional_key_is_skipped_for_any_validator(self):
+        for inner in (
+            vp.int_type_validator,
+            vp.none_validator,
+            vp.opt_int_type_validator,
+            vp.int_type_validator | vp.str_type_validator,
+        ):
+            v = DictValidator(a=validation.OptionalKey(inner))
+            with self.subTest(validator=inner):
+                v({})
+                v({"unrelated": 1})
+
+    def test_items_validators_hold_the_wrapped_validator_itself(self):
+        i = vp.int_type_validator
+        s = vp.str_type_validator
+        v = DictValidator(a=validation.OptionalKey(i), b=s)
+
+        self.assertIs(v.items_validators["a"], i)
+        self.assertIs(v.items_validators["b"], s)
+        self.assertEqual(list(v.items_validators), ["a", "b"])
+
+    def test_optional_keys_are_a_frozenset_of_names(self):
+        v = DictValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.str_type_validator,
+            c=validation.OptionalKey(vp.str_type_validator),
+        )
+
+        self.assertIsInstance(v.optional_keys, frozenset)
+        self.assertEqual(v.optional_keys, frozenset({"a", "c"}))
+
+    def test_optional_keys_are_empty_without_optional_key(self):
+        v = DictValidator(a=vp.int_type_validator)
+
+        self.assertEqual(v.optional_keys, frozenset())
+
+    def test_the_value_validator_has_optional_keys_too(self):
+        v = DictValueValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.str_type_validator,
+        )
+
+        self.assertEqual(v.optional_keys, frozenset({"a"}))
+        self.assertIs(v.items_validators["a"], vp.int_type_validator)
+
+    def test_an_error_of_an_optional_key_is_explained_by_its_path(self):
+        v = DictValidator(a=validation.OptionalKey(vp.int_type_validator))
+
+        with self.assertRaises(ValueError) as err_cm:
+            v({"a": "wrong"})
+        violation = v.explain(err_cm.exception, ViolationBuilder())
+
+        self.assertEqual(violation.path, ("a",))
+        self.assertEqual(violation.code, "TYPE")
+
+
+class WithExtra(DictValueValidator):
+    def __init__(self, **kwargs: t.Any):
+        super().__init__(**kwargs)
+        self.extra = 5
+
+
+class DictValueValidatorCopyTestCase(TestCase):
+    def copies(self, v: DictValueValidator) -> list[tuple[str, t.Any]]:
+        return [
+            ("pickle", pickle.loads(pickle.dumps(v))),
+            ("copy", copy.copy(v)),
+            ("deepcopy", copy.deepcopy(v)),
+        ]
+
+    def test_a_copy_keeps_the_custom_name(self):
+        n = DictValueValidator(a=vp.int_type_validator).named("custom")
+
+        for label, restored in self.copies(n):
+            with self.subTest(how=label):
+                self.assertEqual(restored.name, "custom")
+
+    def test_a_copy_keeps_the_subclass_attribute(self):
+        v = WithExtra(a=vp.int_type_validator)
+
+        for label, restored in self.copies(v):
+            with self.subTest(how=label):
+                self.assertIsInstance(restored, WithExtra)
+                self.assertEqual(restored.extra, 5)
+
+    def test_a_copy_keeps_the_validators_and_optional_keys(self):
+        v = DictValueValidator(
+            a=validation.OptionalKey(vp.int_type_validator),
+            b=vp.str_type_validator,
+        )
+
+        for label, restored in self.copies(v):
+            with self.subTest(how=label):
+                self.assertEqual(list(restored.items_validators), ["a", "b"])
+                self.assertEqual(restored.optional_keys, frozenset({"a"}))
+                restored({"b": "x"})
+                with self.assertRaises(ValueError):
+                    restored({"a": "wrong", "b": "x"})
+
+    def test_the_items_of_a_copy_are_a_read_only_view(self):
+        v = DictValueValidator(a=vp.int_type_validator)
+
+        for label, restored in self.copies(v):
+            with self.subTest(how=label):
+                with self.assertRaises(TypeError):
+                    restored.items_validators["a"] = vp.str_type_validator
+
+    def test_a_copy_does_not_share_the_items_with_the_original(self):
+        v = DictValueValidator(a=vp.int_type_validator)
+
+        for label, restored in self.copies(v):
+            with self.subTest(how=label):
+                self.assertIsNot(restored.items_validators, v.items_validators)

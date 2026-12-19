@@ -413,11 +413,12 @@ class PathTestCase(TestCase):
         self.assertEqual(violation.path, ())
         self.assertEqual(violation.code, "SIZE")
 
-    def test_a_missing_key_is_reported_by_the_item_validator(self):
+    def test_a_missing_key_is_reported_by_the_dict_validator(self):
         v = DictValidator(a=vp.int_type_validator)
         violation = violation_of(v, {})
         self.assertEqual(violation.path, ("a",))
-        self.assertEqual(violation.value_type, "NoneType")
+        self.assertEqual(violation.code, "DICT_MISSING_KEY")
+        self.assertEqual(violation.value_type, "dict")
 
     def test_nesting_accumulates_outermost_first(self):
         v = DictValidator(
