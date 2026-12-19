@@ -19,7 +19,7 @@ from validation import (
     TypesValidator,
     ValuesSetValidator,
 )
-from validation.builders import Violation, ViolationBuilder
+from validation.contrib.errors import Violation, ViolationBuilder
 
 SECRET = "s3cr3t-p4ssw0rd"
 

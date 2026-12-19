@@ -6,7 +6,7 @@ only when you ask for it, by the validator that raised the error:
 
 ```python
 from validation import DictValidator, ListValidator, StringRegexValidator
-from validation.builders import ViolationBuilder
+from validation.contrib.errors import ViolationBuilder
 import validation.presets as vp
 
 validator = DictValidator(

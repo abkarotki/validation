@@ -209,7 +209,7 @@ objects, not a text. When you need a report, ask for it. Wrap the check
 in `try` and give the error to `explain`:
 
 ```python
-from validation.builders import ViolationBuilder
+from validation.contrib.errors import ViolationBuilder
 
 try:
     profile({"login": "john_1", "age": 30, "tags": ["python", "Validation"]})

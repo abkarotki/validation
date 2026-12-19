@@ -14,7 +14,7 @@ itself, the checked value and the parameters of the check.
 
 ```python
 from validation import BaseValueValidator
-from validation.builders import ViolationBuilder
+from validation.contrib.errors import ViolationBuilder
 
 
 class HelloWorldValidator(BaseValueValidator[str]):

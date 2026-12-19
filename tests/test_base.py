@@ -17,7 +17,7 @@ from validation import (
     SizeValidator,
     TypesValidator,
 )
-from validation.builders import Violation, ViolationBuilder
+from validation.contrib.errors import Violation, ViolationBuilder
 from validation.errors import ErrorVisitor
 
 if t.TYPE_CHECKING:
