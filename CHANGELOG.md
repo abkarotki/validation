@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## [0.5.0] - 2026-12-19
+### Added
+- Added `Violation` and `ViolationBuilder` in `validation.builders`, `ErrorVisitor`, `BaseValidator.explain`, `accept` and `describe` to build a report of an error on demand, `BaseValidator.name`, `BaseValidator.named` to set a rule name, and the class attributes `rule_name` and `ERR_CODE`.
+
+### Changed
+- Changed the form of the errors in `args`: `(code, owner, value, *details)`. The code replaces the text for every error (leaves, inversion, structures). A disjunction error carries an owner as the second item (`("ANY_OF", self, value, *errors)`), and a failed map key has a code of its own and now carries the key as the failing item, not the map value (pre-alpha, breaking).
 
 ## [0.4.0] - 2026-01-10
 ### Added

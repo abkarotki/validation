@@ -1,1 +1,0 @@
-Changed the form of the errors in `args`: `(code, owner, value, *details)`. The code replaces the text for every error (leaves, inversion, structures). A disjunction error carries an owner as the second item (`("ANY_OF", self, value, *errors)`), and a failed map key has a code of its own and now carries the key as the failing item, not the map value (pre-alpha, breaking).
