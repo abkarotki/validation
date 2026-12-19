@@ -63,7 +63,9 @@ class TupleValidator(BaseValidator):
 
     @property
     def items_validators(self) -> tuple["ValidatorType", ...]:
-        return self._conjoined[2].items_validators
+        return t.cast(
+            "TupleValueValidator", self._conjoined[2]
+        ).items_validators
 
 
 class CollectionItemsValidator(BaseValueValidator):
@@ -106,8 +108,10 @@ class ListValidator(BaseValidator):
     @property
     def item_validator(self) -> "ValidatorType":
         if self._is_size_validator_set:
-            return self._conjoined[2].validator
-        return self._conjoined[1].validator
+            return t.cast(
+                "CollectionItemsValidator", self._conjoined[2]
+            ).validator
+        return t.cast("CollectionItemsValidator", self._conjoined[1]).validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
@@ -132,8 +136,10 @@ class SetValidator(BaseValidator):
     @property
     def item_validator(self) -> "ValidatorType":
         if self._is_size_validator_set:
-            return self._conjoined[2].validator
-        return self._conjoined[1].validator
+            return t.cast(
+                "CollectionItemsValidator", self._conjoined[2]
+            ).validator
+        return t.cast("CollectionItemsValidator", self._conjoined[1]).validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
@@ -197,14 +203,16 @@ class MapValidator(BaseValidator):
     @property
     def key_validator(self) -> "ValidatorType":
         if self._is_size_validator_set:
-            return self._conjoined[2].key_validator
-        return self._conjoined[1].key_validator
+            return t.cast("MapItemsValidator", self._conjoined[2]).key_validator
+        return t.cast("MapItemsValidator", self._conjoined[1]).key_validator
 
     @property
     def value_validator(self) -> "ValidatorType":
         if self._is_size_validator_set:
-            return self._conjoined[2].value_validator
-        return self._conjoined[1].value_validator
+            return t.cast(
+                "MapItemsValidator", self._conjoined[2]
+            ).value_validator
+        return t.cast("MapItemsValidator", self._conjoined[1]).value_validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
@@ -250,4 +258,4 @@ class DictValidator(BaseValidator):
 
     @property
     def items_validators(self) -> dict[str, "ValidatorType"]:
-        return self._conjoined[1].items_validators
+        return t.cast("DictValueValidator", self._conjoined[1]).items_validators

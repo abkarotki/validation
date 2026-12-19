@@ -10,7 +10,7 @@ import typing as t
 from .interfaces import ValidatorInterface
 
 if t.TYPE_CHECKING:
-    from interfaces import ValidatorType
+    from .interfaces import ValidatorType
 
 
 logger = logging.getLogger(__name__)

@@ -72,7 +72,3 @@ are in `.claude/agents-local/`. Of this repository:
   linking them: `PYTHONS` in the Makefile, the classifiers and the `wheel`
   matrix in `.github/workflows/ci.yml`. Change them together; the first is
   the default (`.python-version`).
-- Known: `validation/base.py` imports `ValidatorType` from `interfaces`
-  without the dot under `TYPE_CHECKING`; mypy hides it through
-  `ignore_missing_imports`, and fixing it shows 10 attr-defined errors in
-  `structural.py`.
