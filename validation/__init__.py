@@ -10,6 +10,8 @@ __all__ = (
     "AUTHOR",
     "AUTHOR_EMAIL",
     "ValidatorInterface",
+    "Violation",
+    "ValidationError",
     "BaseValidator",
     "BaseValueValidator",
     "ValidatorType",
@@ -37,6 +39,7 @@ from .common import (
     TypesValidator,
     ValuesSetValidator,
 )
+from .errors import ValidationError, Violation
 from .interfaces import ValidatorInterface, ValidatorType
 from .numeric import NumericValidator
 from .strings import StringRegexValidator

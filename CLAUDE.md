@@ -13,6 +13,7 @@ jsonschema and others (`performance_testing/`, see the README).
 
 - `validation/interfaces.py`: `ValidatorInterface` and `ValidatorType`.
 - `validation/base.py`: `BaseValidator`, `BaseValueValidator`.
+- `validation/errors.py`: `Violation`, `ValidationError`.
 - `validation/common.py`, `numeric.py`, `strings.py`, `structural.py`: the
   validators by domain; `presets.py`: ready-made instances. All re-exported
   by `validation/__init__.py` (`VERSION` lives there too).

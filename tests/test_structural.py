@@ -12,6 +12,7 @@ from validation import (
     SizeValidator,
     StringRegexValidator,
     TupleValidator,
+    ValidationError,
     ValuesSetValidator,
 )
 
@@ -36,19 +37,12 @@ class TupleValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             v((True, 1))
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v((True, "wrong", 1))
-        err = err_cm.exception
-        assert err.args[0] == "Invalid tuple item"
-        assert err.args[1] == v._conjoined[2]
-        assert err.args[2] == "wrong"
-        assert err.args[3] == 1
-        original_err = err.args[4]
-
-        assert original_err.args[0] == "Value type is not one of enabled"
-        assert original_err.args[1] == vp.int_type_validator
-        assert original_err.args[2] == "wrong"
-        assert original_err.args[3] == (int,)
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "type")
+        self.assertEqual(violation.path, (1,))
+        self.assertEqual(violation.value_type, "str")
 
         iv = ~v
         iv("not-tuple")
@@ -80,19 +74,12 @@ class ListValidatorTestCase(TestCase):
 
         v([1, 2, 3])
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v([1, 2, "wrong"])
-        err = err_cm.exception
-        assert err.args[0] == "Invalid collection item"
-        assert err.args[1] == v._conjoined[1]
-        assert err.args[2] == "wrong"
-        assert err.args[3] == 2
-
-        original_err = err.args[4]
-        assert original_err.args[0] == "Value type is not one of enabled"
-        assert original_err.args[1] == vp.int_type_validator
-        assert original_err.args[2] == "wrong"
-        assert original_err.args[3] == (int,)
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "type")
+        self.assertEqual(violation.path, (2,))
+        self.assertEqual(violation.value_type, "str")
 
         iv = ~v
         iv("not-list")
@@ -178,33 +165,19 @@ class MapValidatorTestCase(TestCase):
         with self.assertRaises(ValueError):
             v("not-map")
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v({"a": 1, "b": "wrong"})
-        err = err_cm.exception
-        assert err.args[0] == "Invalid map item"
-        assert err.args[1] == v._conjoined[1]
-        assert err.args[2] == "wrong"
-        assert err.args[3] == "b"
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "type")
+        self.assertEqual(violation.path, ("b",))
+        self.assertEqual(violation.value_type, "str")
 
-        original_err = err.args[4]
-        assert original_err.args[0] == "Value type is not one of enabled"
-        assert original_err.args[1] == vp.int_type_validator
-        assert original_err.args[2] == "wrong"
-        assert original_err.args[3] == (int,)
-
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v({"a": 1, 2: 3})
-        err = err_cm.exception
-        assert err.args[0] == "Invalid map item"
-        assert err.args[1] == v._conjoined[1]
-        assert err.args[2] == 3
-        assert err.args[3] == 2
-
-        original_err = err.args[4]
-        assert original_err.args[0] == "Value type is not one of enabled"
-        assert original_err.args[1] == vp.str_type_validator
-        assert original_err.args[2] == 2
-        assert original_err.args[3] == (str,)
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "type")
+        self.assertEqual(violation.path, (2, "<key>"))
+        self.assertEqual(violation.value_type, "int")
 
         iv = ~v
 
@@ -279,19 +252,12 @@ class DictValidatorTestCase(TestCase):
 
         v({"name": "John", "surname": "Doe", "sex": "male", "age": 25})
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v({"name": "Adam", "surname": "Smith", "age": 34})
-        err = err_cm.exception
-        assert err.args[0] == "Invalid dict item"
-        assert err.args[1] == v._conjoined[1]
-        assert err.args[2] is None
-        assert err.args[3] == "sex"
-
-        original_err = err.args[4]
-        assert original_err.args[0] == "Value is not one of enabled"
-        assert original_err.args[1] == sex_validator
-        assert original_err.args[2] is None
-        assert original_err.args[3] == ("male", "female")
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "values")
+        self.assertEqual(violation.path, ("sex",))
+        self.assertEqual(violation.value_type, "NoneType")
 
     def test_extension(self):
         name_validator = StringRegexValidator(pattern=r"[A-Z][a-z]+")

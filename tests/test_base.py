@@ -1,7 +1,7 @@
 import typing as t
 from unittest import TestCase
 
-from validation import BaseValueValidator
+from validation import BaseValueValidator, ValidationError
 
 if t.TYPE_CHECKING:
     ...
@@ -13,7 +13,7 @@ class TstValidValidator(BaseValueValidator):
 
 class TstInvalidValidator(BaseValueValidator):
     def validate(self, value: t.Any):
-        raise ValueError("failed validator error message", self, value)
+        self.fail(value, "failed validator error message")
 
 
 def tst_validation_func(value: t.Any):
@@ -21,9 +21,7 @@ def tst_validation_func(value: t.Any):
 
 
 def tst_validation_func_invalid(value: t.Any):
-    raise ValueError(
-        "validation func error message", tst_validation_func_invalid, value
-    )
+    raise ValueError("validation func error message", value)
 
 
 class TestBaseValidator(TestCase):
@@ -53,14 +51,15 @@ class TestBaseValidator(TestCase):
         v = TstValidValidator()
         iv = ~v
 
-        assert id(v) != id(iv)
+        self.assertNotEqual(id(v), id(iv))
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             iv(True)
-        err = err_cm.exception
-        assert err.args[0] == "Inverted validator"
-        assert err.args[1] == iv
-        assert err.args[2] is True
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, f"not_{v.name}")
+        self.assertEqual(violation.message, "Inverted validator")
+        self.assertEqual(violation.value_type, "bool")
+        self.assertEqual(violation.path, ())
 
     def test_conjoin_valid_valid(self):
         v1 = TstValidValidator()
@@ -81,12 +80,12 @@ class TestBaseValidator(TestCase):
         v1 = TstValidValidator()
         v2 = TstInvalidValidator()
         v = v1 & v2
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(True)
-        err = err_cm.exception
-        assert err.args[0] == "failed validator error message"
-        assert err.args[1] == v2
-        assert err.args[2] is True
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, v2.name)
+        self.assertEqual(violation.message, "failed validator error message")
+        self.assertEqual(violation.value_type, "bool")
 
     def test_disjoin_invalid_valid(self):
         v1 = TstInvalidValidator()
@@ -104,20 +103,19 @@ class TestBaseValidator(TestCase):
         v(True)
 
     def test_disjoin_invalid_invalid(self):
-        v1 = TstInvalidValidator()
-        v2 = TstInvalidValidator()
+        v1 = TstInvalidValidator().named("first")
+        v2 = TstInvalidValidator().named("second")
         v = v1 | v2
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(True)
-        err_wr = err_cm.exception
-        err_1 = err_wr.args[0]
-        assert err_1.args[0] == "failed validator error message"
-        assert err_1.args[1] == v
-        assert err_1.args[2] is True
-        err_2 = err_wr.args[1]
-        assert err_2.args[0] == "failed validator error message"
-        assert err_2.args[1] == v2
-        assert err_2.args[2] is True
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "first")
+        self.assertEqual(
+            [a.rule for a in violation.alternatives], ["first", "second"]
+        )
+        for alt in violation.alternatives:
+            self.assertEqual(alt.message, "failed validator error message")
+            self.assertEqual(alt.value_type, "bool")
 
     def test_conjoin_with_function(self):
         v = TstValidValidator()
@@ -125,12 +123,12 @@ class TestBaseValidator(TestCase):
         v(True)
 
         v.conjoin(tst_validation_func_invalid)
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(True)
-        err = err_cm.exception
-        assert err.args[0] == "validation func error message"
-        assert err.args[1] == tst_validation_func_invalid
-        assert err.args[2] is True
+        violation = err_cm.exception.violation
+        self.assertEqual(violation.rule, "tst_validation_func_invalid")
+        self.assertEqual(violation.message, "validation func error message")
+        self.assertEqual(violation.value_type, "bool")
 
     def test_disjoin_with_function(self):
         v = TstInvalidValidator()
@@ -138,19 +136,18 @@ class TestBaseValidator(TestCase):
         v(True)
 
     def test_disjoin_with_invalid_function(self):
-        v = TstInvalidValidator()
+        v = TstInvalidValidator().named("first")
         v.disjoin(tst_validation_func_invalid)
 
-        with self.assertRaises(ValueError) as err_cm:
+        with self.assertRaises(ValidationError) as err_cm:
             v(True)
-        err_wr = err_cm.exception
+        violation = err_cm.exception.violation
 
-        err_1 = err_wr.args[0]
-        assert err_1.args[0] == "failed validator error message"
-        assert err_1.args[1] == v
-        assert err_1.args[2] is True
-
-        err_2 = err_wr.args[1]
-        assert err_2.args[0] == "validation func error message"
-        assert err_2.args[1] == tst_validation_func_invalid
-        assert err_2.args[2] is True
+        self.assertEqual(violation.rule, "first")
+        self.assertEqual(
+            [a.rule for a in violation.alternatives],
+            ["first", "tst_validation_func_invalid"],
+        )
+        self.assertEqual(
+            violation.alternatives[1].message, "validation func error message"
+        )
