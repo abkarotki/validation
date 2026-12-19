@@ -1,11 +1,13 @@
 __all__ = (
     "BaseValidator",
     "BaseValueValidator",
+    "AllOfValidator",
+    "AnyOfValidator",
+    "NotValidator",
     "explain_error",
 )
 
-import logging
-import pickle
+import copy
 import re
 import typing as t
 
@@ -14,9 +16,6 @@ from .interfaces import ValidatorInterface
 
 if t.TYPE_CHECKING:
     from .interfaces import ValidatorType
-
-
-logger = logging.getLogger(__name__)
 
 
 class BaseValidator(ValidatorInterface):
@@ -28,11 +27,6 @@ class BaseValidator(ValidatorInterface):
     rule_name: str = "base"
 
     _name: t.Optional[str] = None
-    _conjoined: list["ValidatorType"]
-    _disjoined: list["ValidatorType"]
-    _is_direct: bool = True
-    _is_plain: bool = True
-    _is_final: bool = False
 
     @classmethod
     def __init_subclass__(cls, **kwargs):
@@ -42,18 +36,6 @@ class BaseValidator(ValidatorInterface):
             cls.ERR_CODE = name.removesuffix("_VALIDATOR")
         if "rule_name" not in cls.__dict__:
             cls.rule_name = cls.ERR_CODE.lower()
-        if cls.ERR_CODE in (cls.ERR_INVERTED, cls.ERR_ANY_OF):
-            raise TypeError(
-                f"{cls.__name__}: the code {cls.ERR_CODE!r} is reserved for "
-                "the errors of inversion and disjunction; set another "
-                "ERR_CODE"
-            )
-
-    def __new__(cls, *args, **kwargs):
-        instance = super().__new__(cls)
-        instance._conjoined = []
-        instance._disjoined = []
-        return instance
 
     @property
     def own_name(self) -> t.Optional[str]:
@@ -65,79 +47,39 @@ class BaseValidator(ValidatorInterface):
         """The rule name of own violations."""
         return self._name or self.rule_name
 
-    def __call__(self, value: t.Any):
-        if self._is_plain:
-            for validator in self._conjoined:
-                validator(value)
-            return
+    def __and__(self, other: "ValidatorType") -> "AllOfValidator":
+        return AllOfValidator(
+            *_expand(self, AllOfValidator), *_expand(other, AllOfValidator)
+        )
 
-        try:
-            self._do_validate(value=value)
-        except ValueError as err:
-            if self._is_direct:
-                raise err
-        else:
-            if not self._is_direct:
-                raise ValueError(self.ERR_INVERTED, self, value)
+    def __rand__(self, other: "ValidatorType") -> "AllOfValidator":
+        return AllOfValidator(
+            *_expand(other, AllOfValidator), *_expand(self, AllOfValidator)
+        )
 
-    def __setstate__(self, state):
-        self.__dict__.update(state)
-        self._update_is_plain()
+    def __or__(self, other: "ValidatorType") -> "AnyOfValidator":
+        return AnyOfValidator(
+            *_expand(self, AnyOfValidator), *_expand(other, AnyOfValidator)
+        )
 
-    def __and__(self, other: "ValidatorType") -> t.Self:
-        new = self.clone()
-        new.conjoin(other)
-        return new
+    def __ror__(self, other: "ValidatorType") -> "AnyOfValidator":
+        return AnyOfValidator(
+            *_expand(other, AnyOfValidator), *_expand(self, AnyOfValidator)
+        )
 
-    def __iand__(self, other: "ValidatorType") -> t.Self:
-        self.conjoin(other)
-        return self
-
-    def __or__(self, other: "ValidatorType") -> t.Self:
-        new = self.clone()
-        new.disjoin(other)
-        return new
-
-    def __ior__(self, other: "ValidatorType") -> t.Self:
-        self.disjoin(other)
-        return self
-
-    def __invert__(self) -> t.Self:
-        new = self.clone()
-        new.invert()
-        return new
-
-    def clone(self) -> t.Self:
-        cloned = pickle.loads(pickle.dumps(self))
-        cloned._is_final = False
-
-        cloned_conjoined = []
-        for v in cloned._conjoined:
-            if isinstance(v, BaseValidator):
-                cloned_conjoined.append(v.clone())
-            else:
-                cloned_conjoined.append(v)
-        cloned._conjoined = cloned_conjoined
-
-        cloned_disjoined = []
-        for v in cloned._disjoined:
-            if isinstance(v, BaseValidator):
-                cloned_disjoined.append(v.clone())
-            else:
-                cloned_disjoined.append(v)
-        cloned._disjoined = cloned_disjoined
-
-        return cloned
+    def __invert__(self) -> "BaseValidator":
+        return NotValidator(self)
 
     def named(self, name: str) -> t.Self:
-        """Returns a clone with the given rule name.
+        """Returns a copy with the given rule name.
 
-        The name is the rule of the violations the validator raises itself:
-        its own check, the inversion (`not_<name>`) and the failure of all
+        The copy shares everything but the name with the original. The name
+        is the rule of the violations the validator raises itself: its own
+        check, the inversion (`not_<name>`) and the failure of all
         alternatives of a disjunction. The violations of the members keep
         their names.
         """
-        new = self.clone()
+        new = copy.copy(self)
         new._name = name
         return new
 
@@ -151,88 +93,156 @@ class BaseValidator(ValidatorInterface):
         self, visitor: ErrorVisitor[ResultType], err: ValueError
     ) -> ResultType:
         """Decodes an error whose owner is this validator."""
-        code = err.args[0]
-        if code == self.ERR_INVERTED:
-            return visitor.inverted(self, err)
-        if code == self.ERR_ANY_OF:
-            value = err.args[2]
-            sources = [self, *self._disjoined]
-            return visitor.any_of(
-                self,
-                err,
-                [
-                    explain_error(_err, visitor, _src, value)
-                    for _src, _err in zip(sources, err.args[3:])
-                ],
-            )
         return self._accept_own(visitor, err)
 
     def describe(self, err: ValueError) -> str:
         """The text of an error of the own check, built on demand."""
         return str(err.args[0])
 
-    def conjoin(self, *args: "ValidatorType"):
-        self._check_is_final()
-        self._conjoined.extend(args)
-
-    def disjoin(self, *args: "ValidatorType"):
-        self._check_is_final()
-        self._disjoined.extend(args)
-        self._update_is_plain()
-
-    def invert(self):
-        self._check_is_final()
-        self._is_direct = not self._is_direct
-        self._update_is_plain()
-
-    def set_final(self):
-        self._is_final = True
-
-    def _update_is_plain(self):
-        self._is_plain = self._is_direct and not self._disjoined
-
     def _accept_own(
         self, visitor: ErrorVisitor[ResultType], err: ValueError
     ) -> ResultType:
         return visitor.leaf(self, err)
 
-    def _do_validate(self, value: t.Any):
-        try:
-            self._do_conjunctions_validate(value=value)
-        except ValueError as err:
-            if not self._disjoined:
-                raise
-            self._do_disjunctions_validate(value=value, error=err)
 
-    def _do_conjunctions_validate(self, value: t.Any):
-        for validator in self._conjoined:
-            validator(value)
-
-    def _do_disjunctions_validate(self, value: t.Any, error: ValueError):
-        errors_acc: list[ValueError] = [error]
-        for validator in self._disjoined:
-            try:
-                validator(value)
-            except ValueError as err:
-                errors_acc.append(err)
-            else:
-                return None
-        raise ValueError(self.ERR_ANY_OF, self, value, *errors_acc)
-
-    def _check_is_final(self):
-        if self._is_final:
-            logger.error("%r is final. modification is forbidden.", self)
-            raise RuntimeError("Validator is final and cannot be modified")
+_ALIASES: set[t.Any] = set()
 
 
 class BaseValueValidator(BaseValidator):
-    def __new__(cls, *args, **kwargs) -> t.Self:
-        v: t.Self = super().__new__(cls, *args, **kwargs)
-        v.conjoin(v.validate)
-        return v
+    @classmethod
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if cls.ERR_CODE in (cls.ERR_INVERTED, cls.ERR_ANY_OF):
+            raise TypeError(
+                f"{cls.__name__}: the code {cls.ERR_CODE!r} is reserved for "
+                "the errors of inversion and disjunction; set another "
+                "ERR_CODE"
+            )
+        # A leaf is called as its own check: no wrapper frame between the
+        # caller and `validate`, which costs on every call and on every
+        # error raised.
+        # Only when the call is still the wrapper or an alias: a `__call__`
+        # of a parent or a `validate` of a mixin must keep running.
+        call = cls.__call__
+        if call is BaseValueValidator.__call__ or call in _ALIASES:
+            alias = cls.validate
+            setattr(cls, "__call__", alias)
+            _ALIASES.add(alias)
+
+    def __call__(self, value: t.Any):
+        self.validate(value)
 
     def validate(self, value: t.Any):
         raise NotImplementedError(f"{self.__class__}.validate")
+
+
+class AllOfValidator(BaseValidator):
+    """Passes a value that passes all of its members, checked in order.
+
+    It has no violations of its own: the error of a member goes up as it
+    is. The members are shared, never copied. For a long chain pass all
+    the items to the constructor instead of combining them one by one.
+    """
+
+    def __init__(self, *members: "ValidatorType"):
+        self._members: tuple["ValidatorType", ...] = members
+
+    @property
+    def name(self) -> str:
+        """The own name, else the name of the first member.
+
+        The node has no violations of its own: the name is what a report
+        of a foreign error raised inside the chain calls it.
+        """
+        if self._name:
+            return self._name
+        if self._members and type(self) is AllOfValidator:
+            return getattr(self._members[0], "name", None) or self.rule_name
+        return self.rule_name
+
+    def __call__(self, value: t.Any):
+        for member in self._members:
+            member(value)
+
+
+class AnyOfValidator(BaseValidator):
+    """Passes a value that passes any of its members, checked in order.
+
+    When all fail it raises `ValueError(ERR_ANY_OF, self, value, *errors)`
+    with the error of each member.
+    """
+
+    def __init__(self, *members: "ValidatorType"):
+        self._members: tuple["ValidatorType", ...] = members
+
+    def __call__(self, value: t.Any):
+        errors: list[ValueError] = []
+        for member in self._members:
+            try:
+                member(value)
+            except ValueError as err:
+                errors.append(err)
+            else:
+                return
+        raise ValueError(self.ERR_ANY_OF, self, value, *errors)
+
+    def accept(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        value = err.args[2]
+        return visitor.any_of(
+            self,
+            err,
+            [
+                explain_error(_err, visitor, _member, value)
+                for _member, _err in zip(self._members, err.args[3:])
+            ],
+        )
+
+
+class NotValidator(BaseValidator):
+    """Passes a value its member rejects with a `ValueError`."""
+
+    def __init__(self, member: "ValidatorType"):
+        self._member: "ValidatorType" = member
+
+    @property
+    def name(self) -> str:
+        """The own name, else the name of the member."""
+        if self._name:
+            return self._name
+        return getattr(self._member, "name", None) or self.rule_name
+
+    def __call__(self, value: t.Any):
+        try:
+            self._member(value)
+        except ValueError:
+            return
+        raise ValueError(self.ERR_INVERTED, self, value)
+
+    def __invert__(self) -> BaseValidator:
+        member = self._member
+        if (
+            type(self) is NotValidator
+            and self._name is None
+            and isinstance(member, BaseValidator)
+        ):
+            return member
+        return NotValidator(self)
+
+    def accept(
+        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    ) -> ResultType:
+        return visitor.inverted(self, err)
+
+
+def _expand(
+    validator: "ValidatorType", kind: type[AllOfValidator | AnyOfValidator]
+) -> tuple["ValidatorType", ...]:
+    """The members of an unnamed node of exactly this kind, else itself."""
+    if type(validator) is kind and validator._name is None:
+        return t.cast(AllOfValidator, validator)._members
+    return (validator,)
 
 
 def explain_error(

@@ -3,10 +3,36 @@ import typing as t
 from decimal import Decimal
 from unittest import TestCase
 
+import validation
 import validation.presets as vp
 
 if t.TYPE_CHECKING:
     ...
+
+
+# name of the preset, a valid value, a value of another type
+TYPE_PRESETS: tuple[tuple[str, t.Any, t.Any], ...] = (
+    ("bool", True, "not-bool"),
+    ("int", 1, "not-int"),
+    ("float", 1.0, "not-float"),
+    ("decimal", Decimal("1.0"), "not-decimal"),
+    ("str", "str", 1),
+    ("date", datetime.date.today(), "not-date"),
+    ("time", datetime.time.min, "not-time"),
+    ("datetime", datetime.datetime.now(), "not-datetime"),
+    ("tuple", (True, 1, "test"), "not-tuple"),
+    ("list", ["test"], "not-list"),
+    ("set", {"test"}, "not-set"),
+    ("dict", {"test": 1}, "not-dict"),
+)
+
+
+def base_of(name: str) -> t.Any:
+    return getattr(vp, f"{name}_type_validator")
+
+
+def opt_of(name: str) -> t.Any:
+    return getattr(vp, f"opt_{name}_type_validator")
 
 
 class PresetsTestCase(TestCase):
@@ -33,488 +59,93 @@ class PresetsTestCase(TestCase):
             v("not-int")
         self.assertEqual(err_cm.exception.args, ("TYPE", v, "not-int", (int,)))
 
-    def test_bool_validator(self):
-        v = vp.bool_type_validator
-        v(True)
-        v(False)
-
-        with self.assertRaises(ValueError):
-            v("not-bool")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_bool")
-
-        with self.assertRaises(ValueError):
-            iv(True)
-
-        iv.invert()
-
-    def test_int_type_validator(self):
-        v = vp.int_type_validator
-        v(1)
-
-        with self.assertRaises(ValueError):
-            v("not-int")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_int")
-        with self.assertRaises(ValueError):
-            iv(1)
-
-        iv.invert()
-
-    def test_float_type_validator(self):
-        v = vp.float_type_validator
-        v(1.0)
-
-        with self.assertRaises(ValueError):
-            v("not-float")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_float")
-
-        with self.assertRaises(ValueError):
-            iv(1.0)
-
-        iv.invert()
-
-    def test_decimal_type_validator(self):
-        v = vp.decimal_type_validator
-        v(Decimal("1.0"))
-
-        with self.assertRaises(ValueError):
-            v("not-decimal")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_decimal")
-
-        with self.assertRaises(ValueError):
-            iv(Decimal("1.0"))
-
-        iv.invert()
-
-    def test_str_type_validator(self):
-        v = vp.str_type_validator
-        v("str")
-
-        with self.assertRaises(ValueError):
-            v(True)
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(1)
-
-        with self.assertRaises(ValueError):
-            iv("str")
-
-        iv.invert()
-
-    def test_date_type_validator(self):
-        v = vp.date_type_validator
-        v(datetime.date.today())
-
-        with self.assertRaises(ValueError):
-            v("not-date")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_date")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.date.today())
-
-        iv.invert()
-
-    def test_time_type_validator(self):
-        v = vp.time_type_validator
-        v(datetime.time.min)
-
-        with self.assertRaises(ValueError):
-            v("not-time")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_time")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.time.min)
-
-        iv.invert()
-
-    def test_datetime_type_validator(self):
-        v = vp.datetime_type_validator
-        v(datetime.datetime.now())
-
-        with self.assertRaises(ValueError):
-            v("not-datetime")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_datetime")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.datetime.now())
-
-        iv.invert()
-
-    def test_tuple_type_validator(self):
-        v = vp.tuple_type_validator
-        v(
-            (
-                True,
-                1,
-                "test",
-            )
-        )
-
-        with self.assertRaises(ValueError):
-            v("not-tuple")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv([True, 1, "test"])
-
-        with self.assertRaises(ValueError):
-            iv((True, 1, "test"))
-
-        iv.invert()
-
-    def test_list_type_validator(self):
-        v = vp.list_type_validator
-        v(["test"])
-
-        with self.assertRaises(ValueError):
-            v("not_list")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(("test",))
-
-        with self.assertRaises(ValueError):
-            iv(["test"])
-
-        iv.invert()
-
-    def test_set_type_validator(self):
-        v = vp.set_type_validator
-        v({"test"})
-
-        with self.assertRaises(ValueError):
-            v("not_set")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(("test",))
-
-        with self.assertRaises(ValueError):
-            iv({"test"})
-
-        iv.invert()
-
-    def test_dict_type_validator(self):
-        v = vp.dict_type_validator
-        v({"test": 1})
-
-        with self.assertRaises(ValueError):
-            v("not_dict")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv([("test", 1)])
-
-        with self.assertRaises(ValueError):
-            iv({"test": 1})
-
-        iv.invert()
-
-    def test_opt_bool_type_validator(self):
-        v = vp.opt_bool_type_validator
-        v(True)
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-bool")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_bool")
-
-        with self.assertRaises(ValueError):
-            iv(True)
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_int_type_validator(self):
-        v = vp.opt_int_type_validator
-        v(1)
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-int")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_int")
-
-        with self.assertRaises(ValueError):
-            iv(1)
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_float_type_validator(self):
-        v = vp.opt_float_type_validator
-        v(1.0)
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-float")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_float")
-
-        with self.assertRaises(ValueError):
-            iv(1.0)
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_decimal_type_validator(self):
-        v = vp.opt_decimal_type_validator
-        v(Decimal("1.0"))
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-decimal")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_decimal")
-
-        with self.assertRaises(ValueError):
-            iv(Decimal("1.0"))
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_str_type_validator(self):
-        v = vp.opt_str_type_validator
-        v("str")
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v(True)
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(1)
-
-        with self.assertRaises(ValueError):
-            iv("str")
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_date_type_validator(self):
-        v = vp.opt_date_type_validator
-        v(datetime.date.today())
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-date")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_date")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.date.today())
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_time_type_validator(self):
-        v = vp.opt_time_type_validator
-        v(datetime.time.min)
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-time")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_time")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.time.min)
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_datetime_type_validator(self):
-        v = vp.opt_datetime_type_validator
-        v(datetime.datetime.now())
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-datetime")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv("not_datetime")
-
-        with self.assertRaises(ValueError):
-            iv(datetime.datetime.now())
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_tuple_type_validator(self):
-        v = vp.opt_tuple_type_validator
-        v((True, 1, "test"))
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not-tuple")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv([True, 1, "test"])
-
-        with self.assertRaises(ValueError):
-            iv((True, 1, "test"))
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_list_type_validator(self):
-        v = vp.opt_list_type_validator
-        v(["test"])
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not_list")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(("test",))
-
-        with self.assertRaises(ValueError):
-            iv(["test"])
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_set_type_validator(self):
-        v = vp.opt_set_type_validator
-        v({"test"})
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not_set")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv(("test",))
-
-        with self.assertRaises(ValueError):
-            iv({"test"})
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
-
-    def test_opt_dict_type_validator(self):
-        v = vp.opt_dict_type_validator
-        v({"test": 1})
-        v(None)
-
-        with self.assertRaises(ValueError):
-            v("not_dict")
-
-        with self.assertRaises(RuntimeError):
-            v.invert()
-
-        iv = ~v
-        iv([("test", 1)])
-
-        with self.assertRaises(ValueError):
-            iv({"test": 1})
-
-        with self.assertRaises(ValueError):
-            iv(None)
-
-        iv.invert()
+    def test_every_preset_is_a_validator(self):
+        for name in vp.__all__:
+            with self.subTest(name=name):
+                preset = getattr(vp, name)
+
+                self.assertIsInstance(preset, validation.BaseValidator)
+                self.assertTrue(callable(preset))
+
+    def test_a_type_preset_accepts_its_type_and_rejects_others(self):
+        for name, valid, invalid in TYPE_PRESETS:
+            with self.subTest(name=name):
+                v = base_of(name)
+
+                v(valid)
+                with self.assertRaises(ValueError) as err_cm:
+                    v(invalid)
+                self.assertEqual(err_cm.exception.args[0], "TYPE")
+
+    def test_an_inverted_type_preset_swaps_the_outcome(self):
+        for name, valid, invalid in TYPE_PRESETS:
+            with self.subTest(name=name):
+                iv = ~base_of(name)
+
+                iv(invalid)
+                with self.assertRaises(ValueError) as err_cm:
+                    iv(valid)
+                self.assertEqual(err_cm.exception.args[0], "INVERTED")
+
+    def test_an_opt_preset_accepts_none_and_its_type_and_rejects_others(self):
+        for name, valid, invalid in TYPE_PRESETS:
+            with self.subTest(name=name):
+                v = opt_of(name)
+
+                v(valid)
+                v(None)
+                with self.assertRaises(ValueError) as err_cm:
+                    v(invalid)
+                err = err_cm.exception
+                self.assertEqual(err.args[0], "ANY_OF")
+                self.assertEqual(
+                    [e.args[0] for e in err.args[3:]], ["TYPE", "NONE"]
+                )
+
+    def test_an_inverted_opt_preset_rejects_none_and_its_type(self):
+        for name, valid, invalid in TYPE_PRESETS:
+            with self.subTest(name=name):
+                iv = ~opt_of(name)
+
+                iv(invalid)
+                with self.assertRaises(ValueError):
+                    iv(valid)
+                with self.assertRaises(ValueError):
+                    iv(None)
+
+    def test_an_opt_preset_is_made_of_the_shared_base_presets(self):
+        for name, _, _ in TYPE_PRESETS:
+            with self.subTest(name=name):
+                v = opt_of(name)
+
+                self.assertIsInstance(v, validation.AnyOfValidator)
+                self.assertEqual(len(v._members), 2)
+                self.assertIs(v._members[0], base_of(name))
+                self.assertIs(v._members[1], vp.none_validator)
+
+    def test_combining_a_preset_leaves_it_unchanged(self):
+        for name, valid, invalid in TYPE_PRESETS:
+            with self.subTest(name=name):
+                for preset in (base_of(name), opt_of(name)):
+                    members = getattr(preset, "_members", None)
+                    own_name = preset.own_name
+
+                    preset & validation.SizeValidator(1)
+                    preset | vp.none_validator
+                    ~preset
+                    preset.named("changed")
+
+                    self.assertEqual(preset.own_name, own_name)
+                    self.assertEqual(getattr(preset, "_members", None), members)
+                    preset(valid)
+                    with self.assertRaises(ValueError):
+                        preset(invalid)
+
+    def test_a_preset_has_no_mutator(self):
+        removed = ("set_final", "invert", "conjoin", "disjoin", "clone")
+        for name in vp.__all__:
+            with self.subTest(name=name):
+                preset = getattr(vp, name)
+
+                present = [n for n in removed if hasattr(preset, n)]
+                self.assertEqual(present, [])

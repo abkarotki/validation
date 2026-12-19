@@ -24,11 +24,11 @@ title_pattern = r"^[A-Z][a-z]+$"
 
 validation_validator = validation.ListValidator(
     item_validator=validation.DictValidator(
-        name=vp.str_type_validator.clone()
+        name=vp.str_type_validator
         & validation.StringRegexValidator(pattern=title_pattern),
-        surname=vp.str_type_validator.clone()
+        surname=vp.str_type_validator
         & validation.StringRegexValidator(pattern=title_pattern),
-        age=vp.int_type_validator.clone()
+        age=vp.int_type_validator
         & validation.NumericValidator(
             min=1,
             is_min_included=True,

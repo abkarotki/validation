@@ -15,13 +15,14 @@ generated from the code is built by `make doc` into `docs/build/` (open
   `value` the checked value, `details` the parameters of the check (listed
   below). A validator of a structure puts the failed item, its key or index
   and the inner error there: `(code, owner, item, key_or_index, inner_error)`.
-- `a & b`, `a | b` and `~a` return a new validator; `a.conjoin(...)`,
-  `a.disjoin(...)`, `a.invert()`, `a &= b` and `a |= b` change `a`. `clone()`
-  returns a deep copy that can be changed (a copy of a final validator is not
-  final). A final validator (`set_final()`, all the validators of
-  `validation.presets`) raises `RuntimeError` when one tries to change it.
+- A validator never changes after it is built. `a & b`, `a | b` and `~a`
+  return a new `AllOfValidator`, `AnyOfValidator` or `NotValidator` that
+  holds its operands (shared, not copied); an unnamed node of the same kind
+  is spread into its members, so `a & b & c` is one node of three. A
+  function may stand on the left: `is_titled & a`. For a long chain pass
+  every item to the constructor: `AllOfValidator(*items)`.
 - A plain callable that raises `ValueError` is accepted wherever a validator
-  is, but it has no `clone()`, `explain()` or name.
+  is, but it has no `explain()` or name.
 - Everything below is importable from `validation`, except the presets
   (`validation.presets`), the builders (`validation.builders`) and
   `TITLE`, `AUTHOR`, `VERSION` and the other module constants.
@@ -105,8 +106,8 @@ items.
 
 ## Presets
 
-`validation.presets` holds ready-made final validators (use `clone()` or `&`
-to extend one):
+`validation.presets` holds ready-made validators (use `&` or `|` to extend
+one; they never change):
 
 | name | valid |
 |------|-------|
@@ -136,16 +137,32 @@ to extend one):
 
 - Members:
   - `ERR_CODE` and `rule_name`: the code and the rule name of the class;
-  - `named(name)`: a clone with its own rule name; `name`: the rule name of
+  - `named(name)`: a copy with its own rule name; `name`: the rule name of
     the violations of the validator itself, `own_name`: the name set by
     `named()` or `None`;
   - `explain(err, visitor)`: the report of an error this validator raised;
   - `describe(err)`: the text of an error of the own check;
-  - `clone()`, `conjoin()`, `disjoin()`, `invert()`, `set_final()`.
+  - the operators `&`, `|`, `~`.
 - The codes `INVERTED` (`~`) and `ANY_OF` (`|`) are reserved. The error of
-  `|` is `("ANY_OF", owner, value, *errors)`: the first error is the one of the
-  `&` chain, the next ones are those of the alternatives in the order they were
-  added. The error of `~` is `("INVERTED", owner, value)`.
+  `|` is `("ANY_OF", owner, value, *errors)`: the errors of the alternatives in
+  the order they are written; `owner` is the `AnyOfValidator`. The error of
+  `~` is `("INVERTED", owner, value)`; `owner` is the `NotValidator`. A
+  subclass of `BaseValueValidator` cannot take these codes.
+
+### `AllOfValidator(*members)`
+
+- Valid: a value that passes every member, checked in order. It has no code
+  of its own: the error of a member goes up as it is.
+
+### `AnyOfValidator(*members)`
+
+- Valid: a value that passes any member; the first one that passes ends the
+  check. Code `ANY_OF`, details: the error of every member.
+
+### `NotValidator(member)`
+
+- Valid: a value the member rejects with a `ValueError`. Code `INVERTED`, no
+  details.
 
 ### `ErrorVisitor[ResultType]`
 

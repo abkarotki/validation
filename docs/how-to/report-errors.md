@@ -40,7 +40,7 @@ check. A valid value never touches it.
 
 ## Name a rule
 
-`named()` returns a clone with its own rule name. The name goes to the
+`named()` returns a copy with its own rule name. The name goes to the
 violations of the validator itself (its check, its inversion, the failure of
 all its alternatives); the violations of its members keep their names.
 
