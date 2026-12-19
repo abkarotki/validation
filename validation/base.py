@@ -31,6 +31,7 @@ class BaseValidator(ValidatorInterface):
     _conjoined: list["ValidatorType"]
     _disjoined: list["ValidatorType"]
     _is_direct: bool = True
+    _is_plain: bool = True
     _is_final: bool = False
 
     @classmethod
@@ -65,6 +66,11 @@ class BaseValidator(ValidatorInterface):
         return self._name or self.rule_name
 
     def __call__(self, value: t.Any):
+        if self._is_plain:
+            for validator in self._conjoined:
+                validator(value)
+            return
+
         try:
             self._do_validate(value=value)
         except ValueError as err:
@@ -73,6 +79,10 @@ class BaseValidator(ValidatorInterface):
         else:
             if not self._is_direct:
                 raise ValueError(self.ERR_INVERTED, self, value)
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self._update_is_plain()
 
     def __and__(self, other: "ValidatorType") -> t.Self:
         new = self.clone()
@@ -168,13 +178,18 @@ class BaseValidator(ValidatorInterface):
     def disjoin(self, *args: "ValidatorType"):
         self._check_is_final()
         self._disjoined.extend(args)
+        self._update_is_plain()
 
     def invert(self):
         self._check_is_final()
         self._is_direct = not self._is_direct
+        self._update_is_plain()
 
     def set_final(self):
         self._is_final = True
+
+    def _update_is_plain(self):
+        self._is_plain = self._is_direct and not self._disjoined
 
     def _accept_own(
         self, visitor: ErrorVisitor[ResultType], err: ValueError

@@ -1,3 +1,4 @@
+import pickle
 import typing as t
 from unittest import TestCase
 
@@ -60,6 +61,18 @@ def tst_validation_func_invalid(value: t.Any):
 
 def tst_validation_func_own_error(value: t.Any):
     raise OWN_ERROR
+
+
+class EvenValidator(BaseValueValidator):
+    def validate(self, value: t.Any):
+        if value % 2:
+            raise ValueError(self.ERR_CODE, self, value)
+
+
+class BigValidator(BaseValueValidator):
+    def validate(self, value: t.Any):
+        if value <= 10:
+            raise ValueError(self.ERR_CODE, self, value)
 
 
 class CountingValidator(BaseValueValidator):
@@ -446,3 +459,205 @@ class NoCostOnValidDataTestCase(TestCase):
 
         self.assertEqual(v.explain(err_cm.exception, Visitor()), "COUNTING")
         self.assertGreaterEqual(v.report_calls, 3)
+
+
+class IsPlainTestCase(TestCase):
+    def test_a_fresh_validator_is_plain(self):
+        self.assertTrue(TstValidValidator()._is_plain)
+
+    def test_invert_clears_the_flag_and_a_second_invert_restores_it(self):
+        v = TstValidValidator()
+
+        v.invert()
+        self.assertFalse(v._is_plain)
+
+        v.invert()
+        self.assertTrue(v._is_plain)
+
+    def test_disjoin_clears_the_flag(self):
+        v = TstValidValidator()
+
+        v.disjoin(TstInvalidValidator())
+
+        self.assertFalse(v._is_plain)
+
+    def test_the_or_operators_clear_the_flag(self):
+        v = TstValidValidator()
+        other = TstInvalidValidator()
+
+        self.assertFalse((v | other)._is_plain)
+        self.assertTrue(v._is_plain)
+
+        v |= other
+        self.assertFalse(v._is_plain)
+
+    def test_the_inverted_copy_is_not_plain_and_the_source_stays(self):
+        v = TstValidValidator()
+
+        inverted = ~v
+
+        self.assertFalse(inverted._is_plain)
+        self.assertTrue(v._is_plain)
+
+    def test_conjoin_keeps_the_flag(self):
+        v = TstValidValidator()
+        other = TstInvalidValidator()
+
+        v.conjoin(other)
+        self.assertTrue(v._is_plain)
+        self.assertTrue((TstValidValidator() & other)._is_plain)
+
+        v &= other
+        self.assertTrue(v._is_plain)
+
+    def test_clone_named_and_pickle_keep_the_flag(self):
+        plain = TstValidValidator()
+        inverted = ~TstValidValidator()
+        disjoined = TstValidValidator() | TstInvalidValidator()
+
+        for source in (plain, inverted, disjoined):
+            with self.subTest(source=source._is_plain, kind="clone"):
+                self.assertEqual(source.clone()._is_plain, source._is_plain)
+            with self.subTest(source=source._is_plain, kind="named"):
+                self.assertEqual(source.named("x")._is_plain, source._is_plain)
+            with self.subTest(source=source._is_plain, kind="pickle"):
+                restored = pickle.loads(pickle.dumps(source))
+                self.assertEqual(restored._is_plain, source._is_plain)
+
+    def test_the_flag_of_a_double_inverted_disjoined_one_stays_false(self):
+        v = EvenValidator()
+        v.disjoin(BigValidator())
+
+        v.invert()
+        v.invert()
+
+        self.assertFalse(v._is_plain)
+
+
+def _new_empty(cls: t.Any) -> t.Any:
+    return cls.__new__(cls)
+
+
+class _Legacy050:
+    """Stands for an instance pickled by 0.5.0: no `_is_plain` in the state."""
+
+    def __init__(self, v: BaseValidator):
+        self.v = v
+
+    def __reduce__(self):
+        state = {k: x for k, x in self.v.__dict__.items() if k != "_is_plain"}
+        return (_new_empty, (type(self.v),), state)
+
+
+def load_as_050(v: BaseValidator) -> t.Any:
+    return pickle.loads(pickle.dumps(_Legacy050(v)))
+
+
+class LegacyPickleTestCase(TestCase):
+    # These fail until BaseValidator.__setstate__ recomputes the flag.
+    def test_a_legacy_pickle_of_a_plain_validator_is_plain(self):
+        restored = load_as_050(EvenValidator())
+
+        self.assertTrue(restored._is_plain)
+        restored(2)
+
+    def test_a_legacy_pickle_of_an_inverted_validator_still_inverts(self):
+        v = ~EvenValidator()
+
+        restored = load_as_050(v)
+
+        self.assertFalse(restored._is_plain)
+        restored(3)
+        with self.assertRaises(ValueError) as err_cm:
+            restored(2)
+        self.assertEqual(err_cm.exception.args[0], restored.ERR_INVERTED)
+
+    def test_a_legacy_pickle_of_a_disjoined_validator_still_disjoins(self):
+        v = EvenValidator() | BigValidator()
+
+        restored = load_as_050(v)
+
+        self.assertFalse(restored._is_plain)
+        restored(11)
+        with self.assertRaises(ValueError) as err_cm:
+            restored(3)
+        self.assertEqual(err_cm.exception.args[0], restored.ERR_ANY_OF)
+
+
+class PlainBranchBehaviourTestCase(TestCase):
+    def _args(self, v: BaseValidator, value: t.Any) -> t.Optional[tuple]:
+        try:
+            v(value)
+        except ValueError as err:
+            return err.args
+        return None
+
+    def test_direct_without_disjunction(self):
+        v = EvenValidator()
+
+        self.assertIsNone(self._args(v, 2))
+        self.assertEqual(self._args(v, 3), (v.ERR_CODE, v, 3))
+
+    def test_inverted_without_disjunction(self):
+        v = EvenValidator()
+        v.invert()
+
+        self.assertIsNone(self._args(v, 3))
+        self.assertEqual(self._args(v, 2), (v.ERR_INVERTED, v, 2))
+
+    def test_direct_with_disjunction(self):
+        v = EvenValidator()
+        big = BigValidator()
+        v.disjoin(big)
+
+        self.assertIsNone(self._args(v, 2))
+        self.assertIsNone(self._args(v, 11))
+        with self.assertRaises(ValueError) as err_cm:
+            v(3)
+        args = err_cm.exception.args
+        self.assertEqual(args[:3], (v.ERR_ANY_OF, v, 3))
+        self.assertEqual(len(args), 5)
+        self.assertEqual(args[3].args, (v.ERR_CODE, v, 3))
+        self.assertEqual(args[4].args, (big.ERR_CODE, big, 3))
+
+    def test_inverted_with_disjunction(self):
+        v = EvenValidator()
+        v.disjoin(BigValidator())
+        v.invert()
+
+        self.assertIsNone(self._args(v, 3))
+        self.assertEqual(self._args(v, 2), (v.ERR_INVERTED, v, 2))
+        self.assertEqual(self._args(v, 11), (v.ERR_INVERTED, v, 11))
+
+    def test_inverting_before_disjoining_gives_the_same_result(self):
+        v = EvenValidator()
+        v.invert()
+        v.disjoin(BigValidator())
+
+        self.assertFalse(v._is_plain)
+        self.assertIsNone(self._args(v, 3))
+        self.assertEqual(self._args(v, 2), (v.ERR_INVERTED, v, 2))
+
+    def test_a_conjoined_member_failure_is_reported_in_the_plain_branch(self):
+        v = EvenValidator()
+        member = BigValidator()
+        v.conjoin(member)
+
+        self.assertTrue(v._is_plain)
+        self.assertIsNone(self._args(v, 12))
+        self.assertEqual(self._args(v, 4), (member.ERR_CODE, member, 4))
+        self.assertEqual(self._args(v, 3), (v.ERR_CODE, v, 3))
+
+    def test_a_member_or_plain_error_object_reaches_the_caller_as_is(self):
+        for member, error in (
+            (tst_validation_func_own_error, OWN_ERROR),
+            (tst_validation_func_invalid, PLAIN_ERROR),
+        ):
+            with self.subTest(error=error):
+                v = EvenValidator()
+                v.conjoin(member)
+
+                with self.assertRaises(ValueError) as err_cm:
+                    v(2)
+
+                self.assertIs(err_cm.exception, error)
