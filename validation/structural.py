@@ -24,7 +24,7 @@ if t.TYPE_CHECKING:
     ...
 
 
-class TupleValueValidator(BaseValueValidator):
+class TupleValueValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "TUPLE_ITEM"
 
     def __init__(self, *args: "ValidatorType"):
@@ -54,7 +54,7 @@ class TupleValueValidator(BaseValueValidator):
         )
 
 
-class TupleValidator(AllOfValidator):
+class TupleValidator(AllOfValidator[t.Any]):
     def __init__(self, *args: "ValidatorType"):
         super().__init__(
             vp.tuple_type_validator,
@@ -67,7 +67,7 @@ class TupleValidator(AllOfValidator):
         return t.cast("TupleValueValidator", self._members[2]).items_validators
 
 
-class CollectionItemsValidator(BaseValueValidator):
+class CollectionItemsValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "COLLECTION_ITEM"
 
     def __init__(self, validator: "ValidatorType"):
@@ -93,7 +93,7 @@ class CollectionItemsValidator(BaseValueValidator):
         )
 
 
-class ListValidator(AllOfValidator):
+class ListValidator(AllOfValidator[t.Any]):
     def __init__(
         self,
         item_validator: "ValidatorType",
@@ -116,7 +116,7 @@ class ListValidator(AllOfValidator):
         return None
 
 
-class SetValidator(AllOfValidator):
+class SetValidator(AllOfValidator[t.Any]):
     def __init__(
         self,
         item_validator: "ValidatorType",
@@ -139,7 +139,7 @@ class SetValidator(AllOfValidator):
         return None
 
 
-class MapItemsValidator(BaseValueValidator):
+class MapItemsValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "MAP_VALUE"
     ERR_MAP_KEY = "MAP_KEY"
 
@@ -189,7 +189,7 @@ class MapItemsValidator(BaseValueValidator):
         )
 
 
-class MapValidator(AllOfValidator):
+class MapValidator(AllOfValidator[t.Any]):
     def __init__(
         self,
         key_validator: "ValidatorType",
@@ -221,7 +221,7 @@ class MapValidator(AllOfValidator):
         return None
 
 
-class DictValueValidator(BaseValueValidator):
+class DictValueValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "DICT_ITEM"
 
     def __init__(self, **kwargs: "ValidatorType"):
@@ -253,7 +253,7 @@ class DictValueValidator(BaseValueValidator):
         )
 
 
-class DictValidator(AllOfValidator):
+class DictValidator(AllOfValidator[t.Any]):
     def __init__(self, **kwargs: "ValidatorType"):
         super().__init__(vp.dict_type_validator, DictValueValidator(**kwargs))
 

@@ -14,7 +14,7 @@ if t.TYPE_CHECKING:
     ...
 
 
-class NoneValidator(BaseValueValidator):
+class NoneValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "NONE"
 
     def validate(self, value: t.Any):
@@ -25,7 +25,7 @@ class NoneValidator(BaseValueValidator):
         return "Value is not None"
 
 
-class TypesValidator(BaseValueValidator):
+class TypesValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "TYPE"
 
     def __init__(self, *args: type):
@@ -42,13 +42,15 @@ class TypesValidator(BaseValueValidator):
 ValueSetTypeVar = t.TypeVar("ValueSetTypeVar")
 
 
-class ValuesSetValidator(BaseValueValidator, t.Generic[ValueSetTypeVar]):
+class ValuesSetValidator(
+    BaseValueValidator[ValueSetTypeVar], t.Generic[ValueSetTypeVar]
+):
     ERR_CODE = "VALUES"
 
     def __init__(self, *args: ValueSetTypeVar):
         self._values = args
 
-    def validate(self, value: t.Any):
+    def validate(self, value: ValueSetTypeVar):
         if value not in self._values:
             raise ValueError(self.ERR_CODE, self, value, self._values)
 
@@ -56,14 +58,14 @@ class ValuesSetValidator(BaseValueValidator, t.Generic[ValueSetTypeVar]):
         return "Value is not one of enabled"
 
 
-class SizeValidator(BaseValueValidator):
+class SizeValidator(BaseValueValidator[t.Sized]):
     ERR_CODE = "SIZE"
 
     def __init__(self, size: int):
         assert size >= 0, "min must be non-negative"
         self._size = size
 
-    def validate(self, value: t.Any):
+    def validate(self, value: t.Sized):
         if len(value) != self._size:
             raise ValueError(self.ERR_CODE, self, value, self._size)
 
@@ -71,7 +73,7 @@ class SizeValidator(BaseValueValidator):
         return f"Invalid value size, expected {self._size}"
 
 
-class SizeRangeValidator(BaseValueValidator):
+class SizeRangeValidator(BaseValueValidator[t.Sized]):
     ERR_CODE = "SIZE_RANGE"
 
     def __init__(self, max: int, min: int = 0):
@@ -81,7 +83,7 @@ class SizeRangeValidator(BaseValueValidator):
         self._min_size = min
         self._max_size = max
 
-    def validate(self, value: t.Any):
+    def validate(self, value: t.Sized):
         if not (self._min_size <= len(value) <= self._max_size):
             raise ValueError(
                 self.ERR_CODE, self, value, self._min_size, self._max_size

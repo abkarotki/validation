@@ -9,7 +9,7 @@ if t.TYPE_CHECKING:
     ...
 
 
-class StringRegexValidator(BaseValueValidator):
+class StringRegexValidator(BaseValueValidator[str]):
     ERR_CODE = "REGEX"
 
     def __init__(self, pattern: str):

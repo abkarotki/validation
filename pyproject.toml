@@ -89,6 +89,14 @@ disable_error_code = [
     "method-assign",
 ]
 
+# the negative cases of the typing tests need the checks the other tests
+# switch off; a `type: ignore` that hides nothing is an error
+[[tool.mypy.overrides]]
+module = "tests.test_typing"
+disable_error_code = ["attr-defined", "method-assign"]
+enable_error_code = ["arg-type", "assignment"]
+warn_unused_ignores = true
+
 [tool.towncrier]
 name = "Validation"
 directory = "changelog.d"

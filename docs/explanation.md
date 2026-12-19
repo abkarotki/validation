@@ -71,3 +71,39 @@ can be several times slower than one validator that checks the same
 directly. Measure a combination before you rely on it, and order its parts by
 cost. See [performance](performance.md) for the comparison with other
 libraries.
+
+## What the type parameter means
+
+`BaseValidator[str]` says what the validator can be called with: its input,
+not a result, as a validator only passes or raises. The aim is to catch a
+value of a type known from the code: `StringRegexValidator(r"a")(5)` is an
+error of the type checker. A raw value of unknown type is `Any`, and the
+checker lets it into any validator.
+
+The parameter is contravariant: if a validator accepts `Any` or `Sized`,
+it also accepts a `str`, so it fits where a `BaseValidator[str]` is
+expected. This is why a type check such as `str_type_validator` (it takes
+`Any`) can stand anywhere in a chain of `str` validators.
+
+A combination takes the type both parts accept. A type check on the left
+lets `Any` through: `str_type_validator & SizeValidator(1)` is a validator
+of `Any`, as the check itself rejects a foreign type. Without it,
+`SizeValidator(1) & StringRegexValidator(r"a")` is a validator of `str`,
+and `StringRegexValidator(r"a") & str_type_validator` too: the regex goes
+first and would raise `TypeError` on an `int`.
+
+A plain function takes its own input type: `SizeValidator(1) & is_titled`
+with `def is_titled(value: str)` is a validator of `str` (a `str` is
+`Sized`, so the type both accept is `str`). This works for the validators of
+`Sized` (`SizeValidator`, `SizeRangeValidator`); a validator of another type
+and a function of a different type (`StringRegexValidator(...) & is_positive`
+with `value: int`) is an error of the checker. A function on the left gives
+`Any`, as a type check does, but it is not one: `(is_titled &
+str_type_validator)(5)` passes the type checker and raises `AttributeError`
+at run time, because the function runs first and knows nothing of `int`.
+Put the type check first.
+
+The n-ary constructor is stricter than the operator:
+`AllOfValidator(str_type_validator, StringRegexValidator(r"a"))` is a
+validator of `str`, where the operator form with the check on the left is
+`Any`. The stricter type is safe, only less convenient for a raw value.

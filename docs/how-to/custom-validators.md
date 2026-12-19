@@ -5,7 +5,10 @@ The simplest custom validator is a function that takes the value and raises
 [combine validators](combine.md)). A class is worth it when the validator
 has parameters or wants its own report.
 
-Inherit `BaseValueValidator` and implement `validate`. Raise
+Inherit `BaseValueValidator[str]` (the type in brackets is the type of the
+value the validator accepts, see
+[what the type parameter means](../explanation.md)) and implement
+`validate`. Raise
 `ValueError(self.ERR_CODE, self, value, *details)`: the code, the validator
 itself, the checked value and the parameters of the check.
 
@@ -14,7 +17,7 @@ from validation import BaseValueValidator
 from validation.builders import ViolationBuilder
 
 
-class HelloWorldValidator(BaseValueValidator):
+class HelloWorldValidator(BaseValueValidator[str]):
     _words = ("hello", "world")
 
     def validate(self, value: str):
@@ -69,11 +72,11 @@ import typing as t
 from validation import BaseValueValidator, explain_error
 
 
-class EveryItemValidator(BaseValueValidator):
+class EveryItemValidator(BaseValueValidator[t.Iterable[t.Any]]):
     def __init__(self, validator):
         self._validator = validator
 
-    def validate(self, value: t.Any):
+    def validate(self, value: t.Iterable[t.Any]):
         for index, item in enumerate(value):
             try:
                 self._validator(item)

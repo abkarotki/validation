@@ -1077,7 +1077,7 @@ class NodeBehaviourTestCase(TestCase):
         self.assertIsNot(nn, a)
         self.assertIsInstance(nn, NotValidator)
         self.assertIs(nn._member, n)
-        self.assertIsNone(nn(1))
+        nn(1)
         self.assertEqual(violation_of(nn, "s").rule, "not_x")
 
     def test_a_negation_of_a_negation_of_a_function_is_a_node(self):
