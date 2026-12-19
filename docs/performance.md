@@ -93,9 +93,10 @@ Nanoseconds per call:
   (`taskset -c 5`). pydantic 2.14.4, jsonschema 4.26.0, fastjsonschema
   2.22.3, cerberus 1.3.8, marshmallow 4.4.0, voluptuous 0.16.0.
 - **Other Pythons.** The tables are 3.13 only. One run each on 3.14.4 and
-  3.15.3 on the same host, taken before the validator call was shortened,
-  agreed with 3.13 on the order of the libraries and on the ratios within a
-  few percent, and `validation` was 2-10% faster in nanoseconds.
+  3.15.3 on the same host: `validation` is 4-15% faster in nanoseconds than
+  on 3.13 on 3.14 and 0-11% faster on 3.15 (the integer and float checks on
+  3.15 are the same within noise), while pydantic and fastjsonschema stay
+  within 10% of their 3.13 numbers.
 
 The scenarios are in `performance_testing/`; `make perf` runs them and
 installs the libraries they compare with. The tables come from one run on the

@@ -1,1 +1,0 @@
-Removed `conjoin`, `disjoin`, `invert`, `set_final`, `clone`, `&=` and `|=`, because validators are immutable now: combine with `&`, `|` and `~` (they never change their operands), pass the items of a long chain to `AllOfValidator(*items)`, and use `named()` for a copy with a rule name; validators pickled by 0.5.x no longer load.
