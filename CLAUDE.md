@@ -29,9 +29,9 @@ Everything goes through `make` (run `make` alone for the target list); uv
 provides the environments and interpreters.
 
 ```bash
-make check        # what CI runs: lint, test, coverage, wheel-test, doc, cl-check
+make check        # what CI runs: lint, coverage, wheel-test, doc, cl-check
 make lint         # black --check, isort --check, flake8, mypy
-make test         # unittest on the working tree
+make test         # unittest on the working tree (quick; not in check)
 make coverage     # the same under coverage; fails below 95%
 make wheel-test   # unittest on the built wheel, PYTHONS="3.13 3.14 3.15"
 make format       # isort, black

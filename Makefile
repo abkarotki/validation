@@ -20,7 +20,7 @@ DOC_PORT ?= 8000
 ##@ Checks
 
 .PHONY: check
-check: lint test coverage wheel-test doc cl-check  ## Every check: lint, test, coverage, wheel-test, doc, cl-check
+check: lint coverage wheel-test doc cl-check  ## Every check: lint, coverage, wheel-test, doc, cl-check
 
 .PHONY: lint
 lint:  ## black --check, isort --check, flake8, mypy
@@ -30,7 +30,7 @@ lint:  ## black --check, isort --check, flake8, mypy
 	uv run --group doc mypy $(SRC)
 
 .PHONY: test
-test:  ## unittest on the working tree
+test:  ## unittest on the working tree (quick; `check` runs it under `coverage`)
 	uv run python -m unittest discover -s tests -t .
 
 .PHONY: coverage
