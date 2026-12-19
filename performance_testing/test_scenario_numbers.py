@@ -18,7 +18,9 @@ if t.TYPE_CHECKING:
 
 validation_validator = validation.TypesValidator(int, float)
 
-pydantic_validator = pydantic.TypeAdapter(t.Annotated[int | float, None])
+pydantic_validator = pydantic.TypeAdapter(
+    int | float, config=pydantic.ConfigDict(strict=True)
+)
 
 jsonschema_validator = jsonschema.Draft202012Validator({"type": "number"})
 
@@ -29,6 +31,10 @@ cerberus_validator = cerberus.Validator({"value": {"type": "number"}})
 
 class MarshmallowSchema(marshmallow.Schema):
     value = marshmallow.fields.Float()
+
+
+# a schema is built once, like every other validator here
+marshmallow_schema = MarshmallowSchema()
 
 
 voluptuous_validator = voluptuous.Schema(voluptuous.Any(int, float))
@@ -67,7 +73,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
 
     @staticmethod
     def marshmallow_validator(value: t.Any):
-        errors = MarshmallowSchema().validate({"value": value})
+        errors = marshmallow_schema.validate({"value": value})
         if errors:
             raise ValueError(errors["value"], value)
 
@@ -80,51 +86,11 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
     _invalid_timings: "Timings" = Timings()
 
     @classmethod
-    def render_report(cls) -> None:
-        row_data = cls._valid_int_timings
-        print(
-            cls.row_tmpl.format(
-                "valid int",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._valid_float_timings
-        print(
-            cls.row_tmpl.format(
-                "valid float",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
-        )
-        row_data = cls._invalid_timings
-        print(
-            cls.row_tmpl.format(
-                "invalid type",
-                row_data.no_validation_coef,
-                1.0,
-                row_data.validation_coef,
-                row_data.pydantic_coef,
-                row_data.jsonschema_coef,
-                row_data.fastjsonschema_coef,
-                row_data.cerberus_coef,
-                row_data.marshmallow_coef,
-                row_data.voluptuous_coef,
-            )
+    def report_rows(cls) -> tuple[tuple[str, "Timings"], ...]:
+        return (
+            ("valid int", cls._valid_int_timings),
+            ("valid float", cls._valid_float_timings),
+            ("invalid type", cls._invalid_timings),
         )
 
     def test_comparison_valid_int_flow(self):
