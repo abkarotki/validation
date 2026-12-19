@@ -116,11 +116,49 @@ items.
 
 ### `DictValidator(**validators)`
 
-- Valid: a `dict` whose value for every name passes its validator. A name the
-  dict lacks is checked as `None`, so an optional validator accepts a missing
-  field and any other one fails it. Names the validator does not list are not
-  checked.
-- Codes: `TYPE`, `DICT_ITEM`.
+- Valid: a `dict` that holds every name and whose value for each passes its
+  validator. A missing name fails with `DICT_MISSING_KEY`, whatever its
+  validator accepts; an explicit `None` is checked by the validator. Names
+  the validator does not list are not checked.
+- Codes: `TYPE`, `DICT_ITEM` (details: the inner error), `DICT_MISSING_KEY`
+  (the item is the whole dict; a report gives the path of the key).
+- `OptionalKey(validator)` as the validator of a name marks the key as
+  optional: a dict that lacks it passes, a dict that holds it (`None`
+  included) is checked by `validator`. `items_validators` holds the inner
+  validator, `optional_keys` (a `frozenset` of names) the optional names.
+
+### `OptionalKey(validator)`
+
+An immutable wrapper, accepted by `DictValidator` and `DictValueValidator`
+as the value of a name. It is not a validator itself.
+
+## Contrib builders
+
+### `validation.contrib.builders.from_dataclass(cls)`
+
+Returns a `DictValidator` for a raw dict shaped like the dataclass `cls`. It
+checks the dict and builds no object. A field with `default` or
+`default_factory` becomes an `OptionalKey`; a field with `init=False` is
+skipped, as are `ClassVar` and `InitVar` pseudo-fields (they are not in
+`dataclasses.fields`). A field a dict lacks and that has no default fails with
+`DICT_MISSING_KEY`. A type that is not in the table, `frozenset` included, and a
+dataclass that refers to itself raise `TypeError` when the validator is
+built, naming the field.
+
+| type of a field | validator |
+|-----------------|-----------|
+| `bool`, `int`, `float`, `str`, `Decimal`, `date`, `time`, `datetime` | the preset `<name>_type_validator` (a literal `isinstance`) |
+| `None` | `none_validator` |
+| `X \| Y`, `Optional[X]` | `AnyOfValidator` of the derived validators |
+| `Literal[a, b]` | `ValuesSetValidator(a, b)` |
+| `list[X]`, `set[X]` | `ListValidator`, `SetValidator` |
+| `dict[K, V]` | `MapValidator` |
+| `tuple[X, ...]` | a `tuple` check, then every item by `X` |
+| `tuple[X, Y]` | `TupleValidator` |
+| bare `list`, `dict`, `set`, `tuple` (`typing.List` and the like without arguments too) | the preset type check |
+| `Any` | accepts any value; the key is still required unless it has a default |
+| a dataclass | `from_dataclass` of it, recursively |
+| `Annotated[X, v, ...]` | the validator of `X`, then every callable `v` in order; other metadata is ignored |
 
 ## Presets
 

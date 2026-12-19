@@ -30,6 +30,7 @@ __all__ = (
     "SetValidator",
     "MapValidator",
     "DictValidator",
+    "OptionalKey",
 )
 
 from importlib.metadata import version as _dist_version
@@ -57,6 +58,7 @@ from .structural import (
     DictValidator,
     ListValidator,
     MapValidator,
+    OptionalKey,
     SetValidator,
     TupleValidator,
 )

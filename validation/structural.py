@@ -1,4 +1,5 @@
 __all__ = (
+    "OptionalKey",
     "TupleValueValidator",
     "TupleValidator",
     "CollectionItemsValidator",
@@ -22,6 +23,8 @@ from .interfaces import ValidatorType
 
 if t.TYPE_CHECKING:
     ...
+
+_MISSING = object()
 
 
 class TupleValueValidator(BaseValueValidator[t.Any]):
@@ -221,20 +224,53 @@ class MapValidator(AllOfValidator[t.Any]):
         return None
 
 
+class OptionalKey:
+    """Marks a key of a `DictValidator` that the dict may lack.
+
+    A missing optional key is skipped; a present one is checked, `None`
+    included.
+    """
+
+    def __init__(self, validator: "ValidatorType"):
+        self._validator = validator
+
+    @property
+    def validator(self) -> "ValidatorType":
+        return self._validator
+
+
 class DictValueValidator(BaseValueValidator[t.Any]):
     ERR_CODE = "DICT_ITEM"
+    ERR_MISSING_KEY = "DICT_MISSING_KEY"
 
-    def __init__(self, **kwargs: "ValidatorType"):
-        self._items_validators = kwargs
-        self._items_view = types.MappingProxyType(self._items_validators)
+    def __init__(self, **kwargs: t.Union["ValidatorType", OptionalKey]):
+        _items: dict[str, "ValidatorType"] = {}
+        _optional: set[str] = set()
+        for _key, _validator in kwargs.items():
+            if isinstance(_validator, OptionalKey):
+                _optional.add(_key)
+                _items[_key] = _validator.validator
+            else:
+                _items[_key] = _validator
+        self._items_validators = _items
+        self._optional_keys = frozenset(_optional)
 
     @property
     def items_validators(self) -> t.Mapping[str, "ValidatorType"]:
-        return self._items_view
+        return types.MappingProxyType(self._items_validators)
+
+    @property
+    def optional_keys(self) -> frozenset[str]:
+        return self._optional_keys
 
     def validate(self, value: t.Any):
-        for _key, _validator in self.items_validators.items():
-            _key_value = value.get(_key)
+        _optional = self._optional_keys
+        for _key, _validator in self._items_validators.items():
+            _key_value = value.get(_key, _MISSING)
+            if _key_value is _MISSING:
+                if _key in _optional:
+                    continue
+                raise ValueError(self.ERR_MISSING_KEY, self, value, _key)
             try:
                 _validator(_key_value)
             except ValueError as err:
@@ -242,9 +278,14 @@ class DictValueValidator(BaseValueValidator[t.Any]):
                     self.ERR_CODE, self, _key_value, _key, err
                 ) from err
 
+    def describe(self, err: ValueError) -> str:
+        return "Key is missing"
+
     def _accept_own(
         self, visitor: ErrorVisitor[ResultType], err: ValueError
     ) -> ResultType:
+        if err.args[0] == self.ERR_MISSING_KEY:
+            return visitor.item(self, err.args[3], visitor.leaf(self, err))
         _, _, item, key, inner = err.args
         return visitor.item(
             self,
@@ -254,9 +295,13 @@ class DictValueValidator(BaseValueValidator[t.Any]):
 
 
 class DictValidator(AllOfValidator[t.Any]):
-    def __init__(self, **kwargs: "ValidatorType"):
+    def __init__(self, **kwargs: t.Union["ValidatorType", OptionalKey]):
         super().__init__(vp.dict_type_validator, DictValueValidator(**kwargs))
 
     @property
     def items_validators(self) -> t.Mapping[str, "ValidatorType"]:
         return t.cast("DictValueValidator", self._members[1]).items_validators
+
+    @property
+    def optional_keys(self) -> frozenset[str]:
+        return t.cast("DictValueValidator", self._members[1]).optional_keys
