@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## [0.6.0] - 2026-12-19
+### Added
+- Added `AllOfValidator`, `AnyOfValidator` and `NotValidator`, the nodes `&`, `|` and `~` build over shared operands, and made `&` and `|` work with a function on the left.
+
+### Changed
+- Changed the call of a validator without inversion or disjunction to run its chain directly: 23-32% less time on valid values and 39-55% on invalid ones in the perf stand, and validators pickled by 0.5.0 get the new flag recomputed on load.
+
+### Fixed
+- Fixed the precedence of `~` and `|` against `&`: `(~a) & b` inverts `a` alone and `(a | b) & c` checks `c` after either alternative.
+
+### Removed
+- Removed `conjoin`, `disjoin`, `invert`, `set_final`, `clone`, `&=` and `|=`, because validators are immutable now: combine with `&`, `|` and `~` (they never change their operands), pass the items of a long chain to `AllOfValidator(*items)`, and use `named()` for a copy with a rule name; validators pickled by 0.5.x no longer load.
+
 ## [0.5.0] - 2026-12-19
 ### Added
 - Added `Violation` and `ViolationBuilder` in `validation.builders`, `ErrorVisitor`, `BaseValidator.explain`, `accept` and `describe` to build a report of an error on demand, `BaseValidator.name`, `BaseValidator.named` to set a rule name, and the class attributes `rule_name` and `ERR_CODE`.

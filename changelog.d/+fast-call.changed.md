@@ -1,1 +1,0 @@
-Changed the call of a validator without inversion or disjunction to run its chain directly: 23-32% less time on valid values and 39-55% on invalid ones in the perf stand, and validators pickled by 0.5.0 get the new flag recomputed on load.
