@@ -2,7 +2,8 @@ from unittest import TestCase
 
 import validation as package
 import validation.base
-import validation.contrib.errors
+import validation.contrib.reports
+import validation.contrib.reports.interfaces
 import validation.errors
 
 
@@ -14,24 +15,29 @@ class PackageTestCase(TestCase):
         self.assertTrue(package.AUTHOR)
         self.assertTrue(package.AUTHOR_EMAIL)
 
-    def test_the_error_visitor_is_exported(self):
-        self.assertIn("ErrorVisitor", package.__all__)
-        self.assertIs(package.ErrorVisitor, validation.errors.ErrorVisitor)
+    def test_the_error_visitor_is_not_exported(self):
+        self.assertNotIn("ErrorVisitor", package.__all__)
+        self.assertFalse(hasattr(package, "ErrorVisitor"))
 
-    def test_explain_error_is_exported(self):
-        self.assertIn("explain_error", package.__all__)
-        self.assertIs(package.explain_error, validation.base.explain_error)
+    def test_explain_error_is_not_exported(self):
+        self.assertNotIn("explain_error", package.__all__)
+        self.assertFalse(hasattr(package, "explain_error"))
+
+    def test_the_error_visitor_lives_in_the_contrib_reports(self):
+        self.assertTrue(
+            hasattr(validation.contrib.reports.interfaces, "ErrorVisitor")
+        )
 
     def test_unknown_lives_in_the_errors_module(self):
         self.assertTrue(hasattr(validation.errors, "UNKNOWN"))
 
-    def test_the_contrib_errors_export_violation_and_its_builder(self):
+    def test_the_contrib_reports_export_violation_and_its_builder(self):
         self.assertEqual(
-            set(validation.contrib.errors.__all__),
+            set(validation.contrib.reports.__all__),
             {"Violation", "ViolationBuilder"},
         )
-        self.assertTrue(hasattr(validation.contrib.errors, "Violation"))
-        self.assertTrue(hasattr(validation.contrib.errors, "ViolationBuilder"))
+        self.assertTrue(hasattr(validation.contrib.reports, "Violation"))
+        self.assertTrue(hasattr(validation.contrib.reports, "ViolationBuilder"))
 
     def test_the_old_error_types_are_not_exported(self):
         self.assertNotIn("ValidationError", package.__all__)

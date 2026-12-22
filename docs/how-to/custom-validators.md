@@ -14,7 +14,7 @@ itself, the checked value and the parameters of the check.
 
 ```python
 from validation import BaseValueValidator
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 
 
 class HelloWorldValidator(BaseValueValidator[str]):
@@ -35,7 +35,7 @@ validator("Hello, the greatest World!")  # valid
 try:
     validator("Goodbye, world")
 except ValueError as err:
-    violation = validator.explain(err, ViolationBuilder())
+    violation = ViolationBuilder().visit(err)
     print(violation.code, violation.rule)  # HELLO_WORLD hello_world
     print(violation.message)  # Value does not contain 'hello'
 ```
@@ -51,25 +51,26 @@ except ValueError as err:
 
 ## What the library catches
 
-Only a `ValueError` (or its subclass) takes part in `|`, `~` and `explain`.
+Only a `ValueError` (or its subclass) takes part in `|`, `~` and the report builders.
 An exception of another kind is not caught by `|`, `&` and `~` at all and
 propagates as it is.
 
 An error of the shape `(code, self, value, ...)` is reported by your class;
 any other error (a `ValueError` of another shape, a subclass with its own
 `args`) is reported as foreign. To report your own errors in another way,
-override `describe` or `_accept_own(visitor, err)`.
+override `describe`, or `accept(visitor, err)` (see below).
 
 ## A validator that holds other validators
 
 A custom structural validator (it runs an inner validator on the items)
-raises the inner error inside its own and decodes it through
-`explain_error`:
+raises the inner error inside its own. A report builder walks the inner
+error itself, through the public attributes of the validator, so the
+validator only says which kind it is, by `accept`:
 
 ```python
 import typing as t
 
-from validation import BaseValueValidator, explain_error
+from validation import BaseValueValidator
 
 
 class EveryItemValidator(BaseValueValidator[t.Iterable[t.Any]]):
@@ -83,14 +84,22 @@ class EveryItemValidator(BaseValueValidator[t.Iterable[t.Any]]):
             except ValueError as err:
                 raise ValueError(self.ERR_CODE, self, item, index, err) from err
 
-    def _accept_own(self, visitor, err):
-        _, _, item, index, inner = err.args
-        return visitor.item(
-            self, index, explain_error(inner, visitor, self._validator, item)
-        )
+    def describe(self, err: ValueError) -> str:
+        return f"Item {err.args[3]} is invalid"
+
+    @property
+    def validator(self):
+        return self._validator
+
+    def accept(self, visitor, err):
+        return visitor.visit_custom(self, err)
 ```
 
-`explain_error(inner, visitor, source, value)` takes the inner error, the
-visitor, the validator that ran the inner check and the checked item. It
-returns what the visitor builds, or calls `visitor.foreign` for an error of
-another shape.
+`visit_custom` is the method for such a validator. A report builder that
+does not override it gets `visit_leaf`, so `ViolationBuilder` reports the
+validator as a plain leaf: its own code, rule and `describe` message, with
+no path and no nested report of the inner error. To report the inner error
+too, write a report builder that overrides `visit_custom`: a builder that knows it takes `err.args`
+(`code, owner, item, index, inner`), reads `owner.validator` and calls
+`self.visit(inner, source=owner.validator, value=item)` for the inner error.
+A validator that does not override `accept` is a leaf.

@@ -10,13 +10,11 @@ __all__ = (
     "AUTHOR",
     "AUTHOR_EMAIL",
     "ValidatorInterface",
-    "ErrorVisitor",
     "BaseValidator",
     "BaseValueValidator",
     "AllOfValidator",
     "AnyOfValidator",
     "NotValidator",
-    "explain_error",
     "ValidatorType",
     "NoneValidator",
     "TypesValidator",
@@ -41,7 +39,6 @@ from .base import (
     BaseValidator,
     BaseValueValidator,
     NotValidator,
-    explain_error,
 )
 from .common import (
     NoneValidator,
@@ -50,7 +47,6 @@ from .common import (
     TypesValidator,
     ValuesSetValidator,
 )
-from .errors import ErrorVisitor
 from .interfaces import ValidatorInterface, ValidatorType
 from .numeric import NumericValidator
 from .strings import StringRegexValidator

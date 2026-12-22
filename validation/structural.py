@@ -16,13 +16,13 @@ import typing as t
 
 import validation.presets as vp
 
-from .base import AllOfValidator, BaseValueValidator, explain_error
+from .base import AllOfValidator, BaseValueValidator
 from .common import SizeValidator
-from .errors import ErrorVisitor, ResultType
+from .errors import ResultType
 from .interfaces import ValidatorType
 
 if t.TYPE_CHECKING:
-    ...
+    from .contrib.reports.interfaces import ErrorVisitor
 
 _MISSING = object()
 
@@ -46,15 +46,10 @@ class TupleValueValidator(BaseValueValidator[t.Any]):
             except ValueError as err:
                 raise ValueError(self.ERR_CODE, self, _item, _ind, err) from err
 
-    def _accept_own(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    def accept(
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        _, _, item, ind, inner = err.args
-        return visitor.item(
-            self,
-            ind,
-            explain_error(inner, visitor, self.items_validators[ind], item),
-        )
+        return visitor.visit_tuple(self, err)
 
 
 class TupleValidator(AllOfValidator[t.Any]):
@@ -67,7 +62,7 @@ class TupleValidator(AllOfValidator[t.Any]):
 
     @property
     def items_validators(self) -> tuple["ValidatorType", ...]:
-        return t.cast("TupleValueValidator", self._members[2]).items_validators
+        return t.cast("TupleValueValidator", self.members[2]).items_validators
 
 
 class CollectionItemsValidator(BaseValueValidator[t.Any]):
@@ -87,13 +82,10 @@ class CollectionItemsValidator(BaseValueValidator[t.Any]):
             except ValueError as err:
                 raise ValueError(self.ERR_CODE, self, _item, _ind, err) from err
 
-    def _accept_own(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    def accept(
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        _, _, item, ind, inner = err.args
-        return visitor.item(
-            self, ind, explain_error(inner, visitor, self.validator, item)
-        )
+        return visitor.visit_collection(self, err)
 
 
 class ListValidator(AllOfValidator[t.Any]):
@@ -110,12 +102,12 @@ class ListValidator(AllOfValidator[t.Any]):
 
     @property
     def item_validator(self) -> "ValidatorType":
-        return t.cast("CollectionItemsValidator", self._members[-1]).validator
+        return t.cast("CollectionItemsValidator", self.members[-1]).validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
-        if len(self._members) == 3:
-            return self._members[1]
+        if len(self.members) == 3:
+            return self.members[1]
         return None
 
 
@@ -133,12 +125,12 @@ class SetValidator(AllOfValidator[t.Any]):
 
     @property
     def item_validator(self) -> "ValidatorType":
-        return t.cast("CollectionItemsValidator", self._members[-1]).validator
+        return t.cast("CollectionItemsValidator", self.members[-1]).validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
-        if len(self._members) == 3:
-            return self._members[1]
+        if len(self.members) == 3:
+            return self.members[1]
         return None
 
 
@@ -175,21 +167,10 @@ class MapItemsValidator(BaseValueValidator[t.Any]):
                     self.ERR_CODE, self, _value, _key, err
                 ) from err
 
-    def _accept_own(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    def accept(
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        code, _, item, key, inner = err.args
-        if code == self.ERR_MAP_KEY:
-            return visitor.map_key(
-                self,
-                key,
-                explain_error(inner, visitor, self.key_validator, item),
-            )
-        return visitor.item(
-            self,
-            key,
-            explain_error(inner, visitor, self.value_validator, item),
-        )
+        return visitor.visit_map(self, err)
 
 
 class MapValidator(AllOfValidator[t.Any]):
@@ -211,16 +192,16 @@ class MapValidator(AllOfValidator[t.Any]):
 
     @property
     def key_validator(self) -> "ValidatorType":
-        return t.cast("MapItemsValidator", self._members[-1]).key_validator
+        return t.cast("MapItemsValidator", self.members[-1]).key_validator
 
     @property
     def value_validator(self) -> "ValidatorType":
-        return t.cast("MapItemsValidator", self._members[-1]).value_validator
+        return t.cast("MapItemsValidator", self.members[-1]).value_validator
 
     @property
     def size_validator(self) -> t.Optional[ValidatorType]:
-        if len(self._members) == 3:
-            return self._members[1]
+        if len(self.members) == 3:
+            return self.members[1]
         return None
 
 
@@ -281,17 +262,10 @@ class DictValueValidator(BaseValueValidator[t.Any]):
     def describe(self, err: ValueError) -> str:
         return "Key is missing"
 
-    def _accept_own(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+    def accept(
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        if err.args[0] == self.ERR_MISSING_KEY:
-            return visitor.item(self, err.args[3], visitor.leaf(self, err))
-        _, _, item, key, inner = err.args
-        return visitor.item(
-            self,
-            key,
-            explain_error(inner, visitor, self.items_validators[key], item),
-        )
+        return visitor.visit_dict(self, err)
 
 
 class DictValidator(AllOfValidator[t.Any]):
@@ -300,8 +274,8 @@ class DictValidator(AllOfValidator[t.Any]):
 
     @property
     def items_validators(self) -> t.Mapping[str, "ValidatorType"]:
-        return t.cast("DictValueValidator", self._members[1]).items_validators
+        return t.cast("DictValueValidator", self.members[1]).items_validators
 
     @property
     def optional_keys(self) -> frozenset[str]:
-        return t.cast("DictValueValidator", self._members[1]).optional_keys
+        return t.cast("DictValueValidator", self.members[1]).optional_keys

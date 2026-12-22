@@ -17,8 +17,8 @@ from validation import (
     SizeValidator,
     TypesValidator,
 )
-from validation.contrib.errors import Violation, ViolationBuilder
-from validation.errors import ErrorVisitor
+from validation.contrib.reports import Violation, ViolationBuilder
+from validation.contrib.reports.interfaces import ErrorVisitor
 
 if t.TYPE_CHECKING:
     ...
@@ -106,23 +106,21 @@ class CountingValidator(BaseValueValidator):
         if self.should_fail:
             raise ValueError(self.ERR_CODE, self, value)
 
-    def explain(self, err: ValueError, visitor: ErrorVisitor[t.Any]) -> t.Any:
-        self.report_calls += 1
-        return super().explain(err, visitor)
-
     def accept(self, visitor: ErrorVisitor[t.Any], err: ValueError) -> t.Any:
         self.report_calls += 1
         return super().accept(visitor, err)
 
-    def _accept_own(
-        self, visitor: ErrorVisitor[t.Any], err: ValueError
-    ) -> t.Any:
-        self.report_calls += 1
-        return super()._accept_own(visitor, err)
-
     def describe(self, err: ValueError) -> str:
         self.report_calls += 1
         return super().describe(err)
+
+
+def error_of(v: t.Callable[[t.Any], None], value: t.Any) -> ValueError:
+    try:
+        v(value)
+    except ValueError as err:
+        return err
+    raise AssertionError("the value passed")
 
 
 def args_of(v: t.Callable[[t.Any], None], value: t.Any) -> t.Optional[tuple]:
@@ -143,7 +141,7 @@ def violation_of(v: BaseValidator, value: t.Any) -> Violation:
     try:
         v(value)
     except ValueError as err:
-        return v.explain(err, ViolationBuilder())
+        return ViolationBuilder().visit(err, source=v)
     raise AssertionError("the value passed")
 
 
@@ -345,7 +343,7 @@ class NodesTestCase(TestCase):
         v = a & b & c
 
         self.assertIs(type(v), validation.AllOfValidator)
-        self.assertEqual(v._members, (a, b, c))
+        self.assertEqual(v.members, (a, b, c))
 
     def test_a_chain_of_disjunctions_is_one_node(self):
         a, b, c = EvenValidator(), BigValidator(), TstValidValidator()
@@ -353,7 +351,7 @@ class NodesTestCase(TestCase):
         v = a | b | c
 
         self.assertIs(type(v), validation.AnyOfValidator)
-        self.assertEqual(v._members, (a, b, c))
+        self.assertEqual(v.members, (a, b, c))
 
     def test_a_named_node_is_not_flattened(self):
         a, b, c = EvenValidator(), BigValidator(), TstValidValidator()
@@ -363,10 +361,10 @@ class NodesTestCase(TestCase):
         conj = named_all & c
         disj = named_any | c
 
-        self.assertEqual(len(conj._members), 2)
-        self.assertIs(conj._members[0], named_all)
-        self.assertEqual(len(disj._members), 2)
-        self.assertIs(disj._members[0], named_any)
+        self.assertEqual(len(conj.members), 2)
+        self.assertIs(conj.members[0], named_all)
+        self.assertEqual(len(disj.members), 2)
+        self.assertIs(disj.members[0], named_any)
 
     def test_a_node_of_another_kind_is_not_flattened(self):
         a, b, c = EvenValidator(), BigValidator(), TstValidValidator()
@@ -375,11 +373,11 @@ class NodesTestCase(TestCase):
         disj = (a & b) | c
 
         self.assertIs(type(conj), validation.AllOfValidator)
-        self.assertEqual(len(conj._members), 2)
-        self.assertIsInstance(conj._members[0], validation.AnyOfValidator)
+        self.assertEqual(len(conj.members), 2)
+        self.assertIsInstance(conj.members[0], validation.AnyOfValidator)
         self.assertIs(type(disj), validation.AnyOfValidator)
-        self.assertEqual(len(disj._members), 2)
-        self.assertIsInstance(disj._members[0], validation.AllOfValidator)
+        self.assertEqual(len(disj.members), 2)
+        self.assertIsInstance(disj.members[0], validation.AllOfValidator)
 
     def test_a_structural_validator_is_not_flattened(self):
         lst = ListValidator(vp.int_type_validator)
@@ -388,9 +386,9 @@ class NodesTestCase(TestCase):
         v = lst & size
 
         self.assertIs(type(v), validation.AllOfValidator)
-        self.assertEqual(len(v._members), 2)
-        self.assertIs(v._members[0], lst)
-        self.assertIs(v._members[1], size)
+        self.assertEqual(len(v.members), 2)
+        self.assertIs(v.members[0], lst)
+        self.assertIs(v.members[1], size)
 
     def test_a_double_negation_of_an_unnamed_validator_is_the_validator(self):
         a = EvenValidator()
@@ -456,7 +454,7 @@ class NodesTestCase(TestCase):
 
         v(12)
         self.assertEqual(code_of(v, 4), "BIG")
-        self.assertEqual(len(v._members), 4)
+        self.assertEqual(len(v.members), 4)
 
     def test_the_n_ary_disjunction_stops_at_the_first_passing_member(self):
         calls: list[str] = []
@@ -489,8 +487,8 @@ class NodesTestCase(TestCase):
                     v("abc")
                 with self.assertRaises(ValueError):
                     v(5)
-        self.assertIs(left._members[1], is_titled)
-        self.assertIs(right._members[0], is_titled)
+        self.assertIs(left.members[1], is_titled)
+        self.assertIs(right.members[0], is_titled)
 
     def test_a_function_on_the_left_runs_first(self):
         titled: t.Any = is_titled
@@ -510,7 +508,7 @@ class NodesTestCase(TestCase):
 
         left(1)
         right(1)
-        self.assertIs(right._members[0], tst_validation_func)
+        self.assertIs(right.members[0], tst_validation_func)
         with self.assertRaises(ValueError) as err_cm:
             both_fail(1)
         self.assertEqual(err_cm.exception.args[0], "ANY_OF")
@@ -525,16 +523,16 @@ class SharingTestCase(TestCase):
         disj = a | b
         inv = ~a
 
-        self.assertIs(conj._members[0], a)
-        self.assertIs(conj._members[1], b)
-        self.assertIs(disj._members[0], a)
-        self.assertIs(disj._members[1], b)
+        self.assertIs(conj.members[0], a)
+        self.assertIs(conj.members[1], b)
+        self.assertIs(disj.members[0], a)
+        self.assertIs(disj.members[1], b)
         self.assertIs(inv._member, a)
 
     def test_the_operands_are_unchanged_after_combining(self):
         a, b = EvenValidator(), BigValidator()
         lst = ListValidator(vp.int_type_validator)
-        members_before = lst._members
+        members_before = lst.members
 
         a & b
         a | b
@@ -550,7 +548,7 @@ class SharingTestCase(TestCase):
         self.assertEqual(code_of(a, 3), "EVEN")
         b(11)
         self.assertEqual(code_of(b, 3), "BIG")
-        self.assertEqual(lst._members, members_before)
+        self.assertEqual(lst.members, members_before)
         lst([1, 2, 3])
         self.assertEqual(code_of(lst, "x"), "TYPE")
 
@@ -568,7 +566,7 @@ class SharingTestCase(TestCase):
         self.assertEqual(code_of(disj, 3), "ANY_OF")
         inv(3)
         self.assertEqual(code_of(inv, 2), "INVERTED")
-        self.assertIs(conj._members[0], disj._members[0])
+        self.assertIs(conj.members[0], disj.members[0])
 
 
 class NoMutatorsTestCase(TestCase):
@@ -762,9 +760,9 @@ class NamedTestCase(TestCase):
             with self.subTest(node=type(node).__name__):
                 named = node.named("x")
 
-                self.assertEqual(len(named._members), 2)
-                self.assertIs(named._members[0], a)
-                self.assertIs(named._members[1], b)
+                self.assertEqual(len(named.members), 2)
+                self.assertIs(named.members[0], a)
+                self.assertIs(named.members[1], b)
 
     def test_named_not_shares_its_member(self):
         a = EvenValidator()
@@ -902,11 +900,13 @@ class NoCostOnValidDataTestCase(TestCase):
             v(1)
 
         class Visitor(ErrorVisitor[str]):
-            def leaf(self, validator, err):
+            def visit_leaf(self, validator, err):
                 return validator.describe(err)
 
-        self.assertEqual(v.explain(err_cm.exception, Visitor()), "COUNTING")
-        self.assertGreaterEqual(v.report_calls, 3)
+        result = Visitor().visit(err_cm.exception, source=v)
+
+        self.assertEqual(result, "COUNTING")
+        self.assertEqual(v.report_calls, 2)
 
 
 class NodeBehaviourTestCase(TestCase):
@@ -1113,7 +1113,7 @@ class NodeBehaviourTestCase(TestCase):
         ):
             with self.subTest(grouping=label):
                 self.assertIs(type(v), AllOfValidator)
-                self.assertEqual(v._members, (a, b, c))
+                self.assertEqual(v.members, (a, b, c))
 
     def test_disjunction_flattens_symmetrically(self):
         a, b, c = EvenValidator(), BigValidator(), TstValidValidator()
@@ -1124,28 +1124,28 @@ class NodeBehaviourTestCase(TestCase):
         ):
             with self.subTest(grouping=label):
                 self.assertIs(type(v), AnyOfValidator)
-                self.assertEqual(v._members, (a, b, c))
+                self.assertEqual(v.members, (a, b, c))
 
     def test_a_function_on_the_left_flattens_the_right_node(self):
         a, b = EvenValidator(), BigValidator()
         f: t.Any = tst_validation_func
 
-        self.assertEqual((f & (a & b))._members, (f, a, b))
-        self.assertEqual((f | (a | b))._members, (f, a, b))
+        self.assertEqual((f & (a & b)).members, (f, a, b))
+        self.assertEqual((f | (a | b)).members, (f, a, b))
 
     def test_two_nodes_flatten_into_four_members(self):
         a, b, c, d = (EvenValidator() for _ in range(4))
 
-        self.assertEqual(((a & b) & (c & d))._members, (a, b, c, d))
-        self.assertEqual(((a | b) | (c | d))._members, (a, b, c, d))
+        self.assertEqual(((a & b) & (c & d)).members, (a, b, c, d))
+        self.assertEqual(((a | b) | (c | d)).members, (a, b, c, d))
 
     def test_a_named_right_operand_is_not_flattened(self):
         a, b, c = EvenValidator(), BigValidator(), TstValidValidator()
         inner = (b & c).named("n")
         inner_any = (b | c).named("n")
 
-        self.assertEqual((a & inner)._members, (a, inner))
-        self.assertEqual((a | inner_any)._members, (a, inner_any))
+        self.assertEqual((a & inner).members, (a, inner))
+        self.assertEqual((a | inner_any).members, (a, inner_any))
 
 
 class PickleTestCase(TestCase):
@@ -1191,3 +1191,13 @@ class PickleTestCase(TestCase):
                 self.assertEqual(code_of(restored, value), code_of(v, value))
         restored([0, 1])
         self.assertEqual(code_of(restored, [1, -1]), "COLLECTION_ITEM")
+
+
+class PublicMembersTestCase(TestCase):
+    def test_the_members_of_the_nodes_are_public_and_read_only(self):
+        a, b = TypesValidator(int), SizeValidator(1)
+        for node in (AllOfValidator(a, b), AnyOfValidator(a, b)):
+            with self.subTest(node=type(node).__name__):
+                self.assertEqual(node.members, (a, b))
+                with self.assertRaises(AttributeError):
+                    setattr(node, "members", ())

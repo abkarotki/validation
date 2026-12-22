@@ -18,7 +18,7 @@ from validation import (
     TupleValidator,
     ValuesSetValidator,
 )
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 from validation.structural import (
     CollectionItemsValidator,
     DictValueValidator,
@@ -86,11 +86,11 @@ class TupleValidatorTestCase(TestCase):
         v = TupleValidator(vp.bool_type_validator, vp.int_type_validator)
 
         self.assertIsInstance(v, validation.AllOfValidator)
-        self.assertIsInstance(v._members, tuple)
-        self.assertEqual(len(v._members), 3)
-        self.assertIs(v._members[0], vp.tuple_type_validator)
-        self.assertIsInstance(v._members[1], SizeValidator)
-        self.assertIsInstance(v._members[2], TupleValueValidator)
+        self.assertIsInstance(v.members, tuple)
+        self.assertEqual(len(v.members), 3)
+        self.assertIs(v.members[0], vp.tuple_type_validator)
+        self.assertIsInstance(v.members[1], SizeValidator)
+        self.assertIsInstance(v.members[2], TupleValueValidator)
         self.assertIs(v.items_validators[0], vp.bool_type_validator)
         self.assertIs(v.items_validators[1], vp.int_type_validator)
 
@@ -161,13 +161,13 @@ class ListValidatorTestCase(TestCase):
 
     def test_extending_a_list_validator_leaves_it_unchanged(self):
         base = ListValidator(item_validator=vp.float_type_validator)
-        members = base._members
+        members = base.members
 
         v = base & SizeRangeValidator(min=3, max=5)
 
-        self.assertIs(v._members[0], base)
-        self.assertEqual(len(v._members), 2)
-        self.assertEqual(base._members, members)
+        self.assertIs(v.members[0], base)
+        self.assertEqual(len(v.members), 2)
+        self.assertEqual(base.members, members)
         base([1.1])
         with self.assertRaises(ValueError):
             v([1.1])
@@ -180,11 +180,11 @@ class ListValidatorTestCase(TestCase):
         sized = ListValidator(item_validator=item, size_validator=size)
 
         self.assertIsInstance(plain, validation.AllOfValidator)
-        self.assertIsInstance(plain._members, tuple)
-        self.assertEqual(len(plain._members), 2)
-        self.assertIs(plain._members[0], vp.list_type_validator)
+        self.assertIsInstance(plain.members, tuple)
+        self.assertEqual(len(plain.members), 2)
+        self.assertIs(plain.members[0], vp.list_type_validator)
         self.assertIs(plain.item_validator, item)
-        self.assertEqual(len(sized._members), 3)
+        self.assertEqual(len(sized.members), 3)
         self.assertIs(sized.size_validator, size)
         self.assertIs(sized.item_validator, item)
 
@@ -196,7 +196,7 @@ class ListValidatorTestCase(TestCase):
         self.assertIsNot(named, base)
         self.assertIsInstance(named, ListValidator)
         self.assertIs(named.item_validator, base.item_validator)
-        self.assertEqual(named._members, base._members)
+        self.assertEqual(named.members, base.members)
         named([1])
         with self.assertRaises(ValueError):
             named(["x"])
@@ -237,10 +237,10 @@ class SetValidatorTestCase(TestCase):
         sized = SetValidator(item_validator=item, size_validator=size)
 
         self.assertIsInstance(plain, validation.AllOfValidator)
-        self.assertEqual(len(plain._members), 2)
-        self.assertIs(plain._members[0], vp.set_type_validator)
+        self.assertEqual(len(plain.members), 2)
+        self.assertIs(plain.members[0], vp.set_type_validator)
         self.assertIs(plain.item_validator, item)
-        self.assertEqual(len(sized._members), 3)
+        self.assertEqual(len(sized.members), 3)
         self.assertIs(sized.size_validator, size)
         self.assertIs(sized.item_validator, item)
 
@@ -341,11 +341,11 @@ class MapValidatorTestCase(TestCase):
         sized = MapValidator(key, value, size_validator=size)
 
         self.assertIsInstance(plain, validation.AllOfValidator)
-        self.assertEqual(len(plain._members), 2)
-        self.assertIs(plain._members[0], vp.dict_type_validator)
+        self.assertEqual(len(plain.members), 2)
+        self.assertIs(plain.members[0], vp.dict_type_validator)
         self.assertIs(plain.key_validator, key)
         self.assertIs(plain.value_validator, value)
-        self.assertEqual(len(sized._members), 3)
+        self.assertEqual(len(sized.members), 3)
         self.assertIs(sized.size_validator, size)
         self.assertIs(sized.key_validator, key)
         self.assertIs(sized.value_validator, value)
@@ -406,10 +406,10 @@ class DictValidatorTestCase(TestCase):
         v = DictValidator(a=vp.int_type_validator)
 
         self.assertIsInstance(v, validation.AllOfValidator)
-        self.assertIsInstance(v._members, tuple)
-        self.assertEqual(len(v._members), 2)
-        self.assertIs(v._members[0], vp.dict_type_validator)
-        self.assertIsInstance(v._members[1], DictValueValidator)
+        self.assertIsInstance(v.members, tuple)
+        self.assertEqual(len(v.members), 2)
+        self.assertIs(v.members[0], vp.dict_type_validator)
+        self.assertIsInstance(v.members[1], DictValueValidator)
         self.assertIs(v.items_validators["a"], vp.int_type_validator)
 
     def test_the_items_validators_are_read_only(self):
@@ -601,7 +601,7 @@ class FunctionErrorsInStructuresTestCase(TestCase):
 
         with self.assertRaises(ValueError) as err_cm:
             v([1])
-        violation = v.explain(err_cm.exception, ViolationBuilder())
+        violation = ViolationBuilder().visit(err_cm.exception, source=v)
 
         self.assertEqual(violation.code, "FOREIGN")
         self.assertEqual(violation.rule, "list")
@@ -678,7 +678,7 @@ class OptionalKeyTestCase(TestCase):
 
         with self.assertRaises(ValueError) as err_cm:
             v({"a": {}})
-        violation = v.explain(err_cm.exception, ViolationBuilder())
+        violation = ViolationBuilder().visit(err_cm.exception, source=v)
 
         self.assertEqual(violation.code, "DICT_MISSING_KEY")
         self.assertEqual(violation.path, ("a", "b"))
@@ -688,7 +688,7 @@ class OptionalKeyTestCase(TestCase):
 
         with self.assertRaises(ValueError) as err_cm:
             v({})
-        violation = v.explain(err_cm.exception, ViolationBuilder())
+        violation = ViolationBuilder().visit(err_cm.exception, source=v)
 
         self.assertEqual(violation.code, "DICT_MISSING_KEY")
         self.assertEqual(violation.path, ("a",))
@@ -743,7 +743,7 @@ class OptionalKeyTestCase(TestCase):
 
         with self.assertRaises(ValueError) as err_cm:
             v({"a": "wrong"})
-        violation = v.explain(err_cm.exception, ViolationBuilder())
+        violation = ViolationBuilder().visit(err_cm.exception, source=v)
 
         self.assertEqual(violation.path, ("a",))
         self.assertEqual(violation.code, "TYPE")

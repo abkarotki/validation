@@ -7,7 +7,6 @@ import validation.presets as vp
 from validation import (
     BaseValueValidator,
     DictValidator,
-    ErrorVisitor,
     ListValidator,
     MapValidator,
     NumericValidator,
@@ -19,7 +18,8 @@ from validation import (
     TypesValidator,
     ValuesSetValidator,
 )
-from validation.contrib.errors import Violation, ViolationBuilder
+from validation.contrib.reports import Violation, ViolationBuilder
+from validation.contrib.reports.interfaces import ErrorVisitor
 
 SECRET = "s3cr3t-p4ssw0rd"
 
@@ -67,7 +67,7 @@ def violation_of(validator: t.Any, value: t.Any) -> Violation:
     try:
         validator(value)
     except ValueError as err:
-        return validator.explain(err, ViolationBuilder())
+        return ViolationBuilder().visit(err, source=validator)
     raise AssertionError("ValueError was not raised")
 
 
@@ -524,7 +524,9 @@ class ForeignViolationTestCase(TestCase):
             name = 5
             __name__ = "fn"
 
-        violation = ViolationBuilder().foreign(Source(), ValueError("x"), 1)
+        violation = ViolationBuilder().visit_foreign(
+            Source(), ValueError("x"), 1
+        )
 
         self.assertEqual(violation.rule, "fn")
 
@@ -532,14 +534,16 @@ class ForeignViolationTestCase(TestCase):
         class Source:
             name = None
 
-        violation = ViolationBuilder().foreign(Source(), ValueError("x"), 1)
+        violation = ViolationBuilder().visit_foreign(
+            Source(), ValueError("x"), 1
+        )
 
         self.assertEqual(violation.rule, "unknown")
 
     def test_a_foreign_error_at_the_root_has_no_value_type(self):
         v = TypesValidator(int)
 
-        violation = v.explain(ValueError("odd"), ViolationBuilder())
+        violation = ViolationBuilder().visit(ValueError("odd"), source=v)
 
         self.assertEqual(violation.code, "FOREIGN")
         self.assertEqual(violation.rule, "type")
@@ -558,7 +562,7 @@ class ForeignViolationTestCase(TestCase):
         ]
         for err in errors:
             with self.subTest(args=err.args):
-                violation = v.explain(err, ViolationBuilder())
+                violation = ViolationBuilder().visit(err, source=v)
                 self.assertEqual(violation.code, "FOREIGN")
                 self.assertEqual(violation.value_type, "")
                 self.assertEqual(

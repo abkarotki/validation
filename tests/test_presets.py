@@ -119,15 +119,15 @@ class PresetsTestCase(TestCase):
                 v = opt_of(name)
 
                 self.assertIsInstance(v, validation.AnyOfValidator)
-                self.assertEqual(len(v._members), 2)
-                self.assertIs(v._members[0], base_of(name))
-                self.assertIs(v._members[1], vp.none_validator)
+                self.assertEqual(len(v.members), 2)
+                self.assertIs(v.members[0], base_of(name))
+                self.assertIs(v.members[1], vp.none_validator)
 
     def test_combining_a_preset_leaves_it_unchanged(self):
         for name, valid, invalid in TYPE_PRESETS:
             with self.subTest(name=name):
                 for preset in (base_of(name), opt_of(name)):
-                    members = getattr(preset, "_members", None)
+                    members = getattr(preset, "members", None)
                     own_name = preset.own_name
 
                     preset & validation.SizeValidator(1)
@@ -136,7 +136,7 @@ class PresetsTestCase(TestCase):
                     preset.named("changed")
 
                     self.assertEqual(preset.own_name, own_name)
-                    self.assertEqual(getattr(preset, "_members", None), members)
+                    self.assertEqual(getattr(preset, "members", None), members)
                     preset(valid)
                     with self.assertRaises(ValueError):
                         preset(invalid)
