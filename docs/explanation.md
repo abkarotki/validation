@@ -17,7 +17,7 @@ several times the check itself, and most rejected values never get read.
 
 So a failed check raises a `ValueError` of one shape (`code`, `owner`,
 `value`, `details`) and nothing else. A report is built later, only for the
-errors somebody looks at, by `explain` and a visitor. The cost of a report
+errors somebody looks at, by a report builder, a visitor that walks the error. The cost of a report
 is paid by the one who asks for it, and the format is not tied to the checks.
 
 ## Why validators are immutable

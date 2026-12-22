@@ -208,15 +208,15 @@ bob is rejected
 
 The error a validator raises is cheap: it carries the codes and the
 objects, not a text. When you need a report, ask for it. Wrap the check
-in `try` and give the error to `explain`:
+in `try` and give the error to a report builder:
 
 ```python
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 
 try:
     profile({"login": "john_1", "age": 30, "tags": ["python", "Validation"]})
 except ValueError as err:
-    violation = profile.explain(err, ViolationBuilder())
+    violation = ViolationBuilder().visit(err)
     print(violation.code)
     print(violation.path)
     print(violation.message)

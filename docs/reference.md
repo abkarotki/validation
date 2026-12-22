@@ -22,9 +22,9 @@ generated from the code is built by `make doc` into `docs/build/` (open
   function may stand on the left: `is_titled & a`. For a long chain pass
   every item to the constructor: `AllOfValidator(*items)`.
 - A plain callable that raises `ValueError` is accepted wherever a validator
-  is, but it has no `explain()` or name.
+  is, but it has no `accept()` or name.
 - Everything below is importable from `validation`, except the presets
-  (`validation.presets`), the report builders (`validation.contrib.errors`) and
+  (`validation.presets`), the report builders (`validation.contrib.reports`) and
   `TITLE`, `AUTHOR`, `VERSION` and the other module constants.
 
 ## The type parameter
@@ -197,7 +197,8 @@ one; they never change):
   - `named(name)`: a copy with its own rule name; `name`: the rule name of
     the violations of the validator itself, `own_name`: the name set by
     `named()` or `None`;
-  - `explain(err, visitor)`: the report of an error this validator raised;
+  - `accept(visitor, err)`: calls the method of the visitor for the kind of
+    this validator (`visit_leaf` by default); the visitor builds the report;
   - `describe(err)`: the text of an error of the own check;
   - the operators `&`, `|`, `~`; `&` and `|` give a validator of the
     type both operands accept.
@@ -209,11 +210,13 @@ one; they never change):
 
 ### `AllOfValidator[ValueType](*members)`
 
+- `members`: the members, a read-only tuple.
 - Valid: a value that passes every member, checked in order. It has no code
   of its own: the error of a member goes up as it is.
 
 ### `AnyOfValidator[ValueType](*members)`
 
+- `members`: the members, a read-only tuple.
 - Valid: a value that passes any member; the first one that passes ends the
   check. Code `ANY_OF`, details: the error of every member.
 
@@ -222,21 +225,39 @@ one; they never change):
 - Valid: a value the member rejects with a `ValueError`. Code `INVERTED`, no
   details.
 
-### `ErrorVisitor[ResultType]`
+### `validation.contrib.reports.interfaces.ErrorVisitor[ResultType]`
 
-- The interface of a report format. The methods `leaf`, `inverted`, `any_of`,
-  `item`, `map_key` and `foreign` all raise `NotImplementedError` until
-  overridden. See [report errors](how-to/report-errors.md).
+- The interface of a report builder, closed: validators accept only it. It
+  is not exported by `validation`. `visit(err, source=None, value=UNKNOWN)`
+  is the entry point and the recursion: it finds the validator in the error
+  and returns `validator.accept(self, err)`; an error of another shape goes
+  to `visit_foreign(source, err, value)`, where `source` is the nearest
+  validator or function that ran and `value` the checked value (`UNKNOWN`
+  when it is not known).
+- The methods `visit_leaf`, `visit_not`, `visit_any_of`, `visit_tuple`,
+  `visit_collection`, `visit_map`, `visit_dict` and `visit_foreign` raise
+  `NotImplementedError` until overridden; each gets `(validator, err)`
+  (`visit_foreign` gets `(source, err, value)`). `visit_custom` is for a
+  custom structural validator and falls back to `visit_leaf`. A report
+  builder decodes the error and reads the children through the public
+  attributes of the validator it gets:
+  - `visit_leaf`, `visit_custom`: a `BaseValidator`;
+  - `visit_not`: a `NotValidator`;
+  - `visit_any_of`: an `AnyOfValidator`, read `members` (the errors of the
+    alternatives are `err.args[3:]`, in the same order);
+  - `visit_tuple`: a `TupleValueValidator`, read `items_validators`;
+  - `visit_collection`: a `CollectionItemsValidator`, read `validator`
+    (not `item_validator`, that is the argument of `ListValidator`);
+  - `visit_map`: a `MapItemsValidator`, read `key_validator` and
+    `value_validator`;
+  - `visit_dict`: a `DictValueValidator`, read `items_validators`.
 
-### `explain_error(err, visitor, source, value=UNKNOWN)`
+  See [report errors](how-to/report-errors.md).
 
-- Decodes an inner error for a validator that holds other validators:
-  `source` is the validator that raised it (or a plain function) and `value`
-  the checked item. Returns what the visitor builds.
+### `validation.contrib.reports.ViolationBuilder` and `Violation`
 
-### `validation.contrib.errors.ViolationBuilder` and `Violation`
-
-- `ViolationBuilder()` is an `ErrorVisitor[Violation]`. A `Violation` has the
+- `ViolationBuilder()` is an `ErrorVisitor[Violation]`; use
+  `ViolationBuilder().visit(err)`. A `Violation` has the
   fields `code`, `rule`, `message`, `path`, `value_type` and `alternatives`.
   A failed key of a map ends the path with `"<key>"`.
 - An error of another shape gives the code `"FOREIGN"`; the rule is the

@@ -4,15 +4,17 @@ __all__ = (
     "AllOfValidator",
     "AnyOfValidator",
     "NotValidator",
-    "explain_error",
 )
 
 import copy
 import re
 import typing as t
 
-from .errors import UNKNOWN, ErrorVisitor, ResultType
+from .errors import ResultType
 from .interfaces import ValidatorInterface, ValidatorType, ValueTypeVar
+
+if t.TYPE_CHECKING:
+    from .contrib.reports.interfaces import ErrorVisitor
 
 OperandTypeVar = t.TypeVar("OperandTypeVar")
 
@@ -130,26 +132,15 @@ class BaseValidator(ValidatorInterface[ValueTypeVar]):
         new._name = name
         return new
 
-    def explain(
-        self, err: ValueError, visitor: ErrorVisitor[ResultType]
-    ) -> ResultType:
-        """Builds a report of an error this validator raised."""
-        return explain_error(err, visitor, self)
-
     def accept(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        """Decodes an error whose owner is this validator."""
-        return self._accept_own(visitor, err)
+        """Passes an error whose owner is this validator to the visitor."""
+        return visitor.visit_leaf(self, err)
 
     def describe(self, err: ValueError) -> str:
         """The text of an error of the own check, built on demand."""
         return str(err.args[0])
-
-    def _accept_own(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
-    ) -> ResultType:
-        return visitor.leaf(self, err)
 
 
 _ALIASES: set[t.Any] = set()
@@ -195,6 +186,11 @@ class AllOfValidator(BaseValidator[ValueTypeVar]):
         self._members: tuple["ValidatorType[ValueTypeVar]", ...] = members
 
     @property
+    def members(self) -> tuple["ValidatorType[ValueTypeVar]", ...]:
+        """The members, in the order they are checked."""
+        return self._members
+
+    @property
     def name(self) -> str:
         """The own name, else the name of the first member.
 
@@ -222,6 +218,11 @@ class AnyOfValidator(BaseValidator[ValueTypeVar]):
     def __init__(self, *members: "ValidatorType[ValueTypeVar]"):
         self._members: tuple["ValidatorType[ValueTypeVar]", ...] = members
 
+    @property
+    def members(self) -> tuple["ValidatorType[ValueTypeVar]", ...]:
+        """The members, in the order they are checked."""
+        return self._members
+
     def __call__(self, value: ValueTypeVar):
         errors: list[ValueError] = []
         for member in self._members:
@@ -234,17 +235,9 @@ class AnyOfValidator(BaseValidator[ValueTypeVar]):
         raise ValueError(self.ERR_ANY_OF, self, value, *errors)
 
     def accept(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        value = err.args[2]
-        return visitor.any_of(
-            self,
-            err,
-            [
-                explain_error(_err, visitor, _member, value)
-                for _member, _err in zip(self._members, err.args[3:])
-            ],
-        )
+        return visitor.visit_any_of(self, err)
 
 
 class NotValidator(BaseValidator[ValueTypeVar]):
@@ -278,9 +271,9 @@ class NotValidator(BaseValidator[ValueTypeVar]):
         return NotValidator(self)
 
     def accept(
-        self, visitor: ErrorVisitor[ResultType], err: ValueError
+        self, visitor: "ErrorVisitor[ResultType]", err: ValueError
     ) -> ResultType:
-        return visitor.inverted(self, err)
+        return visitor.visit_not(self, err)
 
 
 def _expand(
@@ -288,24 +281,5 @@ def _expand(
 ) -> tuple["ValidatorType", ...]:
     """The members of an unnamed node of exactly this kind, else itself."""
     if type(validator) is kind and validator._name is None:
-        return t.cast(AllOfValidator, validator)._members
+        return t.cast(AllOfValidator, validator).members
     return (validator,)
-
-
-def explain_error(
-    err: ValueError,
-    visitor: ErrorVisitor[ResultType],
-    source: t.Any,
-    value: t.Any = UNKNOWN,
-) -> ResultType:
-    """Builds a report of an error by the validator that raised it.
-
-    An error of another shape goes to `visitor.foreign` with `source`, the
-    nearest known thing that ran, and `value`.
-    """
-    args = err.args
-    if len(args) >= 3 and isinstance(args[0], str):
-        owner = args[1]
-        if isinstance(owner, BaseValidator):
-            return owner.accept(visitor, err)
-    return visitor.foreign(source, err, value)

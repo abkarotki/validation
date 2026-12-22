@@ -9,7 +9,7 @@ import typing as t
 
 from validation import NumericValidator
 from validation.contrib.builders import from_dataclass
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 
 Port = t.Annotated[int, NumericValidator(min=1, is_min_included=True)]
 
@@ -28,7 +28,7 @@ validator({"host": "example.com", "port": 8080})
 try:
     validator({"host": "example.com", "port": 0})
 except ValueError as err:
-    violation = validator.explain(err, ViolationBuilder())
+    violation = ViolationBuilder().visit(err)
     print(violation.code)  # RANGE
     print(violation.path)  # ('port',)
 ```
@@ -49,7 +49,7 @@ its type allows `None`.
 import dataclasses
 
 from validation.contrib.builders import from_dataclass
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 
 
 @dataclasses.dataclass
@@ -70,7 +70,7 @@ validator({"name": "n", "inner": {"port": 1}})
 try:
     validator({"name": "n", "inner": {"port": "x"}})
 except ValueError as err:
-    print(validator.explain(err, ViolationBuilder()).path)  # ('inner', 'port')
+    print(ViolationBuilder().visit(err).path)  # ('inner', 'port')
 ```
 
 ## Things to know

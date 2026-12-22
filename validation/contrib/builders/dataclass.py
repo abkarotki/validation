@@ -101,9 +101,10 @@ def _derive_annotated(
     args: tuple[t.Any, ...], stack: tuple[type, ...]
 ) -> "ValidatorType[t.Any]":
     base, *meta = args
-    return AllOfValidator(
-        _derive(base, stack), *(m for m in meta if callable(m))
-    )
+    validators = [
+        t.cast("ValidatorType[t.Any]", m) for m in meta if callable(m)
+    ]
+    return AllOfValidator(_derive(base, stack), *validators)
 
 
 def _derive_union(

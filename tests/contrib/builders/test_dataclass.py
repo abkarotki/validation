@@ -8,7 +8,7 @@ from unittest import TestCase
 import validation
 from validation import DictValidator, NumericValidator
 from validation.contrib.builders import from_dataclass
-from validation.contrib.errors import ViolationBuilder
+from validation.contrib.reports import ViolationBuilder
 
 if t.TYPE_CHECKING:
     ...
@@ -274,7 +274,7 @@ class FromDataclassScalarTypesTestCase(TestCase):
         v({"x": None})
         err = fails(self, v, {})
         self.assertEqual(err.args[3], "x")
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
         self.assertEqual(violation.code, "DICT_MISSING_KEY")
         self.assertEqual(violation.path, ("x",))
 
@@ -307,7 +307,7 @@ class FromDataclassCompositeTypesTestCase(TestCase):
 
         v({"x": None})
         err = fails(self, v, {})
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
         self.assertEqual(violation.code, "DICT_MISSING_KEY")
         self.assertEqual(violation.path, ("x",))
 
@@ -424,7 +424,7 @@ class FromDataclassNestedTestCase(TestCase):
         v = from_dataclass(Outer)
 
         err = fails(self, v, {"name": "n", "inner": {"port": "x"}})
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
 
         self.assertEqual(violation.path, ("inner", "port"))
         self.assertEqual(violation.code, "TYPE")
@@ -433,7 +433,7 @@ class FromDataclassNestedTestCase(TestCase):
         v = from_dataclass(Outer)
 
         err = fails(self, v, {"name": "n", "inner": {"host": "h"}})
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
 
         self.assertEqual(violation.code, "DICT_MISSING_KEY")
         self.assertEqual(violation.path, ("inner", "port"))
@@ -443,7 +443,7 @@ class FromDataclassNestedTestCase(TestCase):
 
         v({"items": [{"port": 1}, {"port": 2, "host": "h"}]})
         err = fails(self, v, {"items": [{"port": 1}, {"port": "x"}]})
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
 
         self.assertEqual(violation.path, ("items", 1, "port"))
 
@@ -560,7 +560,7 @@ class FromDataclassAnnotatedTestCase(TestCase):
         v = from_dataclass(Local)
 
         err = fails(self, v, {"port": -1})
-        violation = v.explain(err, ViolationBuilder())
+        violation = ViolationBuilder().visit(err, source=v)
 
         self.assertEqual(violation.path, ("port",))
         self.assertEqual(violation.code, "RANGE")

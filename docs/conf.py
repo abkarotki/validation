@@ -22,6 +22,8 @@ autodoc_member_order = "bysource"
 # `validation.base`. A fixed target keeps the cross-reference unambiguous.
 autodoc_type_aliases: dict[str, str] = {
     "BaseValidator": "validation.base.BaseValidator",
+    "NotValidator": "validation.base.NotValidator",
+    "AnyOfValidator": "validation.base.AnyOfValidator",
 }
 
 html_theme = "alabaster"
