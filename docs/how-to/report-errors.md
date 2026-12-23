@@ -50,9 +50,92 @@ from validation import SizeValidator
 length = SizeValidator(3).named("length")
 ```
 
+## Report as JSON
+
+`JsonReportBuilder` gives the same data as plain dicts and lists, ready for
+`json.dumps`:
+
+```python
+import json
+
+from validation.contrib.reports import JsonReportBuilder
+
+try:
+    validator({"tags": ["ok", "BAD"]})
+except ValueError as err:
+    report = JsonReportBuilder().visit(err)
+    print(json.dumps(report))
+```
+
+It prints (on one line):
+
+```json
+{"code": "REGEX", "rule": "regex", "message": "Value does not match with regex pattern '^[a-z]+$'", "value_type": "str", "path": ["tags", 1]}
+```
+
+| key | meaning |
+|-----|---------|
+| `code` | the code of the error |
+| `rule` | the name of the rule |
+| `message` | a text for a person |
+| `value_type` | the type name of the value; the value itself is never kept |
+| `path` | a list of the keys and indexes to the failed item, `[]` for a top-level failure |
+| `alternatives` | only for a failed `|`: reports of the same shape, one for each variant |
+
+A key of the path that is a `str` or an `int` stays as it is; any other key
+(a tuple, a `Decimal`, a `bool`, an enum member) becomes `str(key)`. A
+failed key of a map is followed by the marker `"<key>"`.
+
+The checked value is never in the report, with one exception: the message
+of a failure that a plain function raised is passed through as it is, so a
+function that writes the value into its `ValueError` puts it into the
+report.
+
+## Put the report in an OpenAPI document
+
+`violation_schema()` returns the JSON Schema of the report as a dict. Put it
+under `components/schemas/Violation` and refer to it from an error response
+(OpenAPI 3.1):
+
+```python
+import json
+
+from validation.contrib.reports import violation_schema
+
+document = {
+    "openapi": "3.1.0",
+    "info": {"title": "Users", "version": "1.0.0"},
+    "paths": {
+        "/users": {
+            "post": {
+                "responses": {
+                    "422": {
+                        "description": "The body is not valid",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Violation"
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+        }
+    },
+    "components": {"schemas": {"Violation": violation_schema()}},
+}
+print(json.dumps(document, indent=2))
+```
+
+If the schema lives elsewhere, give its place: `violation_schema(ref=...)`
+sets the reference that the `alternatives` use for the recursion.
+
 ## Your own format
 
-A report format is a subclass of `ErrorVisitor`
+A report format is a subclass of `ReportBuilder` (see the reference), which
+walks the error and calls a hook for each kind of failure, or, for full
+control, of `ErrorVisitor`
 (`validation.contrib.reports.interfaces`). It has one method for each kind
 of failure: `visit_leaf`, `visit_not`, `visit_any_of`, `visit_tuple`,
 `visit_collection`, `visit_map`, `visit_dict` and `visit_foreign`

@@ -262,3 +262,33 @@ one; they never change):
   A failed key of a map ends the path with `"<key>"`.
 - An error of another shape gives the code `"FOREIGN"`; the rule is the
   `name` of the source, or the `__name__` of a function, or `"unknown"`.
+
+### `validation.contrib.reports.ReportBuilder[ResultType]`
+
+- An `ErrorVisitor` that walks the error for a subclass: it decodes every
+  kind of failure, recurses into the failed items and alternatives, and
+  calls one hook for what it found. A subclass implements the hooks only:
+  - `leaf(validator, err)`: the own check of a validator failed;
+  - `inverted(validator, err)`: an inverted validator passed;
+  - `any_of(validator, err, alternatives)`: all the alternatives failed;
+    `alternatives` holds their reports in the order of the members;
+  - `item(key, inner)`: an item of a tuple, a collection, a dict or a map
+    failed; `inner` is the report of the item;
+  - `map_key(key, inner)`: the key of an item of a map failed;
+  - `foreign(source, err, value)`: an error of another shape.
+- A hook that is not overridden raises `NotImplementedError`.
+
+### `validation.contrib.reports.JsonReportBuilder` and `violation_schema`
+
+- `JsonReportBuilder()` is a `ReportBuilder[dict]`; use
+  `JsonReportBuilder().visit(err)`. It gives the data of a `Violation` as
+  plain dicts and lists that go through `json.dumps`: the keys `code`,
+  `rule`, `message`, `value_type` (strings), `path` (a list, empty for a
+  top-level failure) and, for a failed `|` only, `alternatives` (a list of
+  reports of the same shape, in the order of the members). The checked value
+  is never kept. A key of the path that is not exactly a `str` or an `int`
+  (a `bool`, an enum member, a tuple) becomes `str(key)`.
+- `violation_schema(ref="#/components/schemas/Violation")` returns a new
+  JSON Schema (OpenAPI 3.1) dict of that report; `ref` is where the caller
+  puts the schema, the alternatives refer to it. See
+  [report errors](how-to/report-errors.md).

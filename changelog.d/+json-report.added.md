@@ -1,0 +1,1 @@
+Added `JsonReportBuilder`, a report builder that gives an error as plain dicts and lists ready for `json.dumps`, and `violation_schema()`, the JSON Schema (OpenAPI 3.1) of that report. `ReportBuilder` is now exported by `validation.contrib.reports`.

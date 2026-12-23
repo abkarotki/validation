@@ -31,13 +31,21 @@ class PackageTestCase(TestCase):
     def test_unknown_lives_in_the_errors_module(self):
         self.assertTrue(hasattr(validation.errors, "UNKNOWN"))
 
-    def test_the_contrib_reports_export_violation_and_its_builder(self):
+    def test_the_contrib_reports_export_the_builders_and_the_violation(self):
         self.assertEqual(
             set(validation.contrib.reports.__all__),
-            {"Violation", "ViolationBuilder"},
+            {
+                "ReportBuilder",
+                "JsonReportBuilder",
+                "violation_schema",
+                "Violation",
+                "ViolationBuilder",
+            },
         )
         self.assertTrue(hasattr(validation.contrib.reports, "Violation"))
         self.assertTrue(hasattr(validation.contrib.reports, "ViolationBuilder"))
+        for name in ("ReportBuilder", "JsonReportBuilder", "violation_schema"):
+            self.assertTrue(hasattr(validation.contrib.reports, name))
 
     def test_the_old_error_types_are_not_exported(self):
         self.assertNotIn("ValidationError", package.__all__)
