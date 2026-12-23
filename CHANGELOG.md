@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- towncrier release notes start -->
 
+## [0.8.0] - 2026-12-23
+### Added
+- Added `JsonReportBuilder`, a report builder that gives an error as plain dicts and lists ready for `json.dumps`, and `violation_schema()`, the JSON Schema (OpenAPI 3.1) of that report. `ReportBuilder` is now exported by `validation.contrib.reports`.
+
+### Changed
+- The report builder now walks the error. A validator's `accept(visitor, err)` calls one method of the visitor (`visit_leaf`, `visit_not`, `visit_any_of`, `visit_tuple`, `visit_collection`, `visit_map`, `visit_dict`, `visit_custom`), and the visitor decodes the error and recurses with `visit(err, source=None, value=UNKNOWN)`. Breaking: the package `validation.contrib.errors` was renamed `validation.contrib.reports`; `ErrorVisitor` moved to `validation.contrib.reports.interfaces` with the new methods and is no longer exported by `validation`; `explain_error`, `_accept_own` and `BaseValidator.explain` were removed (use `ViolationBuilder().visit(err)`); `members` of `AllOfValidator` and `AnyOfValidator` became a public read-only property. A custom structural validator is now reported by `ViolationBuilder` as a plain leaf, without the nested violation and the path of the inner error it gave before; a report builder that overrides `visit_custom` can build the nested report.
+
 ## [0.7.0] - 2026-12-19
 ### Added
 - Added `validation.contrib.builders.from_dataclass`, which builds a validator of a dict from a dataclass, and `OptionalKey` for the keys a dict may lack.
