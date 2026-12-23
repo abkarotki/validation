@@ -71,9 +71,7 @@ class ViolationBuilder(ReportBuilder[Violation]):
         inner.path = (key, "<key>", *inner.path)
         return inner
 
-    def foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> Violation:
+    def foreign(self, source: t.Any, err: ValueError, value: t.Any) -> Violation:
         name = getattr(source, "name", None)
         if not isinstance(name, str) or not name:
             name = getattr(source, "__name__", None)

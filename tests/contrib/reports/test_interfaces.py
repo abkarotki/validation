@@ -99,9 +99,7 @@ class RecordingVisitor(ErrorVisitor[str]):
         self.calls.append(("dict", validator, err))
         return "dict"
 
-    def visit_foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> str:
+    def visit_foreign(self, source: t.Any, err: ValueError, value: t.Any) -> str:
         self.calls.append(("foreign", source, err, value))
         return "foreign"
 
@@ -126,9 +124,7 @@ class WalkingVisitor(ErrorVisitor[str]):
         ]
         return "any_of[" + ",".join(parts) + "]"
 
-    def visit_tuple(
-        self, validator: TupleValueValidator, err: ValueError
-    ) -> str:
+    def visit_tuple(self, validator: TupleValueValidator, err: ValueError) -> str:
         _, _, item, ind, inner = err.args
         source = validator.items_validators[ind]
         return f"{ind}>" + self.visit(inner, source=source, value=item)
@@ -137,9 +133,7 @@ class WalkingVisitor(ErrorVisitor[str]):
         self, validator: CollectionItemsValidator, err: ValueError
     ) -> str:
         _, _, item, ind, inner = err.args
-        return f"{ind}>" + self.visit(
-            inner, source=validator.validator, value=item
-        )
+        return f"{ind}>" + self.visit(inner, source=validator.validator, value=item)
 
     def visit_map(self, validator: MapItemsValidator, err: ValueError) -> str:
         code, _, item, key, inner = err.args
@@ -156,9 +150,7 @@ class WalkingVisitor(ErrorVisitor[str]):
         source = validator.items_validators[key]
         return f"{key}>" + self.visit(inner, source=source, value=item)
 
-    def visit_foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> str:
+    def visit_foreign(self, source: t.Any, err: ValueError, value: t.Any) -> str:
         self.foreign_calls.append((source, value))
         return f"foreign:{value!r}"
 
@@ -368,13 +360,9 @@ class CustomValidatorTestCase(TestCase):
 
 class WalkingTestCase(TestCase):
     def test_a_visitor_walks_nested_structures_by_the_public_api(self):
-        v = DictValidator(
-            tags=ListValidator(TupleValidator(TypesValidator(int)))
-        )
+        v = DictValidator(tags=ListValidator(TupleValidator(TypesValidator(int))))
 
-        result = WalkingVisitor().visit(
-            error_of(v, {"tags": [(1,), ("x",)]}), source=v
-        )
+        result = WalkingVisitor().visit(error_of(v, {"tags": [(1,), ("x",)]}), source=v)
 
         self.assertEqual(result, "tags>1>0>leaf:TYPE")
 
@@ -441,9 +429,7 @@ class ForeignTestCase(TestCase):
             with self.subTest(expected=expected):
                 visitor = WalkingVisitor()
 
-                result = visitor.visit(
-                    error_of(validator, value), source=validator
-                )
+                result = visitor.visit(error_of(validator, value), source=validator)
 
                 self.assertEqual(result, expected)
                 self.assertEqual(visitor.foreign_calls, [(reject, 5)])

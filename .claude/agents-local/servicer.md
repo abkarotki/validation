@@ -1,4 +1,4 @@
-# Rules of validation for the servicer
+Read the base rules first: `~/.claude/templates/python/README.md`; the rules below are of this project only and refine or override them.
 
 - One area, the root.
 - A release publishes to TestPyPI on the tag, then to PyPI after the

@@ -197,16 +197,12 @@ class LeafViolationTestCase(TestCase):
     def test_numeric_message_marks_included_and_missing_ends(self):
         cases: list[tuple[NumericValidator[float], float, str]] = [
             (
-                NumericValidator[float](
-                    min=1.0, is_min_included=True, max=10.0
-                ),
+                NumericValidator[float](min=1.0, is_min_included=True, max=10.0),
                 10.0,
                 "Value is not in range [1.0, 10.0)",
             ),
             (
-                NumericValidator[float](
-                    min=1.0, max=10.0, is_max_included=True
-                ),
+                NumericValidator[float](min=1.0, max=10.0, is_max_included=True),
                 1.0,
                 "Value is not in range (1.0, 10.0]",
             ),
@@ -275,9 +271,7 @@ class AnyOfViolationTestCase(TestCase):
 
         self.assertEqual(violation.code, "ANY_OF")
         self.assertEqual(violation.rule, "any_of")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["type", "size"]
-        )
+        self.assertEqual([a.rule for a in violation.alternatives], ["type", "size"])
 
     def test_a_named_disjunction_keeps_its_name(self):
         v = (TypesValidator(int) | SizeValidator(1)).named("opt")
@@ -337,9 +331,7 @@ class AnyOfViolationTestCase(TestCase):
         self.assertEqual(alt.value_type, "int")
 
     def test_any_of_inside_a_structure_has_the_path(self):
-        v = DictValidator(
-            a=ListValidator(TypesValidator(int) | SizeValidator(1))
-        )
+        v = DictValidator(a=ListValidator(TypesValidator(int) | SizeValidator(1)))
 
         violation = violation_of(v, {"a": [1, "xy"]})
 
@@ -524,9 +516,7 @@ class ForeignViolationTestCase(TestCase):
             name = 5
             __name__ = "fn"
 
-        violation = ViolationBuilder().visit_foreign(
-            Source(), ValueError("x"), 1
-        )
+        violation = ViolationBuilder().visit_foreign(Source(), ValueError("x"), 1)
 
         self.assertEqual(violation.rule, "fn")
 
@@ -534,9 +524,7 @@ class ForeignViolationTestCase(TestCase):
         class Source:
             name = None
 
-        violation = ViolationBuilder().visit_foreign(
-            Source(), ValueError("x"), 1
-        )
+        violation = ViolationBuilder().visit_foreign(Source(), ValueError("x"), 1)
 
         self.assertEqual(violation.rule, "unknown")
 

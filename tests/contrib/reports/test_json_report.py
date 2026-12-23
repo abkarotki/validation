@@ -94,9 +94,7 @@ def expected_dict(violation: Violation) -> dict[str, t.Any]:
         "path": [json_key(key) for key in violation.path],
     }
     if violation.alternatives:
-        result["alternatives"] = [
-            expected_dict(alt) for alt in violation.alternatives
-        ]
+        result["alternatives"] = [expected_dict(alt) for alt in violation.alternatives]
     return result
 
 
@@ -167,9 +165,7 @@ def scenarios() -> list[tuple[str, t.Any, t.Any]]:
         ),
         (
             "any_of in a list in a dict",
-            DictValidator(
-                a=ListValidator(TypesValidator(int) | SizeValidator(1))
-            ),
+            DictValidator(a=ListValidator(TypesValidator(int) | SizeValidator(1))),
             {"a": [1, "xy"]},
         ),
         (
@@ -195,9 +191,7 @@ def scenarios() -> list[tuple[str, t.Any, t.Any]]:
             "nesting",
             DictValidator(
                 users=ListValidator(
-                    DictValidator(
-                        age=NumericValidator(min=0, is_min_included=True)
-                    )
+                    DictValidator(age=NumericValidator(min=0, is_min_included=True))
                 )
             ),
             {"users": [{"age": 1}, {"age": -1}]},
@@ -403,9 +397,7 @@ class JsonKeysTestCase(TestCase):
 
         for key, expected in ((True, "True"), (Color.RED, str(Color.RED))):
             with self.subTest(key=key):
-                v = MapValidator(
-                    TypesValidator(type(key)), NumericValidator(max=10)
-                )
+                v = MapValidator(TypesValidator(type(key)), NumericValidator(max=10))
 
                 report = report_of(v, {key: 99})
 

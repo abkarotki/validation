@@ -67,9 +67,7 @@ class ValuesSetValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v("wrong")
         self.assertIs(type(err_cm.exception), ValueError)
-        self.assertEqual(
-            err_cm.exception.args, ("VALUES", v, "wrong", ("a", "b"))
-        )
+        self.assertEqual(err_cm.exception.args, ("VALUES", v, "wrong", ("a", "b")))
 
         iv = ~v
         iv("wrong")

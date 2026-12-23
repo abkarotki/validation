@@ -101,9 +101,7 @@ def _derive_annotated(
     args: tuple[t.Any, ...], stack: tuple[type, ...]
 ) -> "ValidatorType[t.Any]":
     base, *meta = args
-    validators = [
-        t.cast("ValidatorType[t.Any]", m) for m in meta if callable(m)
-    ]
+    validators = [t.cast("ValidatorType[t.Any]", m) for m in meta if callable(m)]
     return AllOfValidator(_derive(base, stack), *validators)
 
 
@@ -157,9 +155,7 @@ def _derive_tuple(
     return TupleValidator(*(_derive(a, stack) for a in args))
 
 
-_Handler = t.Callable[
-    [tuple[t.Any, ...], tuple[type, ...]], "ValidatorType[t.Any]"
-]
+_Handler = t.Callable[[tuple[t.Any, ...], tuple[type, ...]], "ValidatorType[t.Any]"]
 
 _BY_ORIGIN: dict[t.Any, _Handler] = {
     t.Annotated: _derive_annotated,

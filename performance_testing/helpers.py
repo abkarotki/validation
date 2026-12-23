@@ -191,11 +191,7 @@ class ComparisonBaseTestCase(TestCase):
     @classmethod
     def render_report_ns(cls) -> None:
         for title, timings in cls.report_rows():
-            print(
-                cls.row_ns_tmpl.format(
-                    title, *(timings.ns(n) for n in cls.names)
-                )
-            )
+            print(cls.row_ns_tmpl.format(title, *(timings.ns(n) for n in cls.names)))
 
     @staticmethod
     def no_validation_validator(value: t.Any): ...
@@ -235,9 +231,7 @@ class ComparisonBaseTestCase(TestCase):
     def _run_validators(
         self, timings: "Timings", value: t.Any, should_valid: bool = True
     ):
-        validators = {
-            name: getattr(self, f"{name}_validator") for name in self.names
-        }
+        validators = {name: getattr(self, f"{name}_validator") for name in self.names}
 
         # The verdicts are checked once, outside of the timing: a library
         # that disagrees with the others measures another task.
@@ -260,9 +254,7 @@ class ComparisonBaseTestCase(TestCase):
                 order = self.names[round_number % len(self.names) :]
                 order += self.names[: round_number % len(self.names)]
                 for name in order:
-                    elapsed = self._run_batch(
-                        validators[name], value, self.BATCH_SIZE
-                    )
+                    elapsed = self._run_batch(validators[name], value, self.BATCH_SIZE)
                     best[name] = min(best[name], elapsed)
         finally:
             if gc_was_enabled:

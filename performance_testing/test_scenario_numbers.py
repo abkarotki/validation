@@ -67,9 +67,7 @@ class ScenarioOneTestCase(ComparisonBaseTestCase):
     def cerberus_validator(value: t.Any):
         is_valid = cerberus_validator.validate({"value": value})
         if not is_valid:
-            raise ValueError(
-                "cerberus validation failed", cerberus_validator.errors
-            )
+            raise ValueError("cerberus validation failed", cerberus_validator.errors)
 
     @staticmethod
     def marshmallow_validator(value: t.Any):

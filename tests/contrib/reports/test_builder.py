@@ -48,15 +48,11 @@ def error_of(validator: t.Any, value: t.Any) -> ValueError:
 class HooksTestCase(TestCase):
     def test_a_leaf(self):
         err = error_of(SizeValidator(1), "ab")
-        self.assertEqual(
-            RecordingBuilder().visit(err), [("leaf", "SizeValidator")]
-        )
+        self.assertEqual(RecordingBuilder().visit(err), [("leaf", "SizeValidator")])
 
     def test_an_inverted_validator(self):
         err = error_of(~TypesValidator(int), 1)
-        self.assertEqual(
-            RecordingBuilder().visit(err), [("inverted", "NotValidator")]
-        )
+        self.assertEqual(RecordingBuilder().visit(err), [("inverted", "NotValidator")])
 
     def test_the_alternatives_come_in_the_order_of_the_members(self):
         v = AnyOfValidator(TypesValidator(int), SizeValidator(1))
@@ -102,18 +98,14 @@ class HooksTestCase(TestCase):
         report = RecordingBuilder().visit(
             error_of(DictValidator(a=TypesValidator(int)), {})
         )
-        self.assertEqual(
-            report, [("leaf", "DictValueValidator"), ("item", "a")]
-        )
+        self.assertEqual(report, [("leaf", "DictValueValidator"), ("item", "a")])
 
     def test_a_foreign_error_gets_the_source_and_the_value(self):
         err = ValueError("odd")
         self.assertEqual(
             RecordingBuilder().visit(err, "src", 5), [("foreign", "src", 5)]
         )
-        self.assertEqual(
-            RecordingBuilder().visit(err), [("foreign", None, UNKNOWN)]
-        )
+        self.assertEqual(RecordingBuilder().visit(err), [("foreign", None, UNKNOWN)])
 
 
 class LeafOverridingBuilder(RecordingBuilder):
@@ -126,9 +118,7 @@ class MissingKeyGoesThroughVisitLeafTestCase(TestCase):
         report = LeafOverridingBuilder().visit(
             error_of(DictValidator(a=TypesValidator(int)), {})
         )
-        self.assertEqual(
-            report, [("visit_leaf", "DictValueValidator"), ("item", "a")]
-        )
+        self.assertEqual(report, [("visit_leaf", "DictValueValidator"), ("item", "a")])
 
 
 def odd(value: t.Any) -> None:

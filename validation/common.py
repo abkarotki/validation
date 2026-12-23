@@ -85,9 +85,7 @@ class SizeRangeValidator(BaseValueValidator[t.Sized]):
 
     def validate(self, value: t.Sized):
         if not (self._min_size <= len(value) <= self._max_size):
-            raise ValueError(
-                self.ERR_CODE, self, value, self._min_size, self._max_size
-            )
+            raise ValueError(self.ERR_CODE, self, value, self._min_size, self._max_size)
 
     def describe(self, err: ValueError) -> str:
         return f"Value size is not in range {self._min_size}..{self._max_size}"

@@ -43,9 +43,7 @@ class ValidatorTypeAliasTest(TestCase):
     def test_a_parametrized_alias_is_a_callable_of_the_value_type(self):
         alias = ValidatorType[str]
 
-        self.assertIs(
-            t.get_origin(alias), t.get_origin(t.Callable[[str], None])
-        )
+        self.assertIs(t.get_origin(alias), t.get_origin(t.Callable[[str], None]))
         self.assertEqual(t.get_args(alias), ([str], type(None)))
 
     def test_a_bare_alias_is_a_callable_of_any(self):
@@ -121,11 +119,7 @@ class LeafInputTypesTest(TestCase):
 
 class OperatorInferenceTest(TestCase):
     def test_all_of_with_a_type_check_on_the_left_is_any(self):
-        combined = (
-            vp.str_type_validator
-            & SizeValidator(1)
-            & StringRegexValidator(r"a")
-        )
+        combined = vp.str_type_validator & SizeValidator(1) & StringRegexValidator(r"a")
 
         t.assert_type(combined, AllOfValidator[t.Any])
         with self.assertRaises(ValueError):
@@ -169,9 +163,7 @@ class OperatorInferenceTest(TestCase):
         t.assert_type(combined.named("y"), AllOfValidator[str])
 
     def test_the_constructor_of_all_of_infers_the_strict_type(self):
-        combined = AllOfValidator(
-            vp.str_type_validator, StringRegexValidator(r"a")
-        )
+        combined = AllOfValidator(vp.str_type_validator, StringRegexValidator(r"a"))
 
         t.assert_type(combined, AllOfValidator[str])
         combined("a")

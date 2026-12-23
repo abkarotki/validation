@@ -62,12 +62,8 @@ perf = [
 ]
 doc = ["sphinx>=8"]
 
-[tool.black]
-line-length = 80
-
 [tool.isort]
 profile = "black"
-line_length = 80
 
 [tool.flake8]
 exclude = [".git", ".venv"]
