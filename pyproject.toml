@@ -1,6 +1,6 @@
 [project]
 name = "ak-validation"
-version = "0.7.0"
+version = "0.8.0"
 description = "Provides data validation functionality"
 readme = "README.md"
 requires-python = ">=3.13"
