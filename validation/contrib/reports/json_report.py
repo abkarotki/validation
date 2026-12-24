@@ -59,9 +59,7 @@ class JsonReportBuilder(ReportBuilder[JsonReport]):
             "path": [],
         }
 
-    def inverted(
-        self, validator: "NotValidator", err: ValueError
-    ) -> JsonReport:
+    def inverted(self, validator: "NotValidator", err: ValueError) -> JsonReport:
         return {
             "code": err.args[0],
             "rule": f"not_{validator.name}",
@@ -93,9 +91,7 @@ class JsonReportBuilder(ReportBuilder[JsonReport]):
         inner["path"][:0] = [_json_key(key), "<key>"]
         return inner
 
-    def foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> JsonReport:
+    def foreign(self, source: t.Any, err: ValueError, value: t.Any) -> JsonReport:
         name = getattr(source, "name", None)
         if not isinstance(name, str) or not name:
             name = getattr(source, "__name__", None)

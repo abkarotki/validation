@@ -57,9 +57,7 @@ class TupleValidatorTestCase(TestCase):
         self.assertEqual(item, "wrong")
         self.assertEqual(index, 1)
         self.assertIs(type(inner), ValueError)
-        self.assertEqual(
-            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
-        )
+        self.assertEqual(inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,)))
         self.assertIs(err.__cause__, inner)
 
         iv = ~v
@@ -112,9 +110,7 @@ class ListValidatorTestCase(TestCase):
         self.assertIsInstance(owner, CollectionItemsValidator)
         self.assertEqual(item, "wrong")
         self.assertEqual(index, 2)
-        self.assertEqual(
-            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
-        )
+        self.assertEqual(inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,)))
         self.assertIs(err.__cause__, inner)
 
         iv = ~v
@@ -146,8 +142,7 @@ class ListValidatorTestCase(TestCase):
 
     def test_extension(self):
         base = ListValidator(
-            item_validator=vp.float_type_validator
-            & NumericValidator(min=1.0, max=10.0)
+            item_validator=vp.float_type_validator & NumericValidator(min=1.0, max=10.0)
         )
         v = base & SizeRangeValidator(min=3, max=5)
 
@@ -269,9 +264,7 @@ class MapValidatorTestCase(TestCase):
         self.assertIsInstance(owner, MapItemsValidator)
         self.assertEqual(item, "wrong")
         self.assertEqual(key, "b")
-        self.assertEqual(
-            inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,))
-        )
+        self.assertEqual(inner.args, ("TYPE", vp.int_type_validator, "wrong", (int,)))
         self.assertIs(err.__cause__, inner)
 
         with self.assertRaises(ValueError) as err_cm:
@@ -355,8 +348,7 @@ class DictValidatorTestCase(TestCase):
     def test_basic_flow(self):
         sex_validator = ValuesSetValidator("male", "female")
         v = DictValidator(
-            name=vp.str_type_validator
-            & StringRegexValidator(pattern=r"[A-Z][a-z]+"),
+            name=vp.str_type_validator & StringRegexValidator(pattern=r"[A-Z][a-z]+"),
             surname=vp.str_type_validator
             & StringRegexValidator(pattern=r"[A-Z][a-z]+"),
             sex=sex_validator,
@@ -385,9 +377,7 @@ class DictValidatorTestCase(TestCase):
         self.assertIsInstance(owner, DictValueValidator)
         self.assertEqual(item, "x")
         self.assertEqual(key, "sex")
-        self.assertEqual(
-            inner.args, ("VALUES", sex_validator, "x", ("male", "female"))
-        )
+        self.assertEqual(inner.args, ("VALUES", sex_validator, "x", ("male", "female")))
         self.assertIs(err.__cause__, inner)
 
     def test_extension(self):

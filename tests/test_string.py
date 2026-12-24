@@ -15,9 +15,7 @@ class StringRegexValidatorTestCase(TestCase):
         with self.assertRaises(ValueError) as err_cm:
             v("WRONG")
         self.assertIs(type(err_cm.exception), ValueError)
-        self.assertEqual(
-            err_cm.exception.args, ("REGEX", v, "WRONG", r"^[a-z]{5}$")
-        )
+        self.assertEqual(err_cm.exception.args, ("REGEX", v, "WRONG", r"^[a-z]{5}$"))
 
         iv = ~v
         iv("VALID")

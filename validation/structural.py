@@ -38,9 +38,7 @@ class TupleValueValidator(BaseValueValidator[t.Any]):
         return self._items_validators
 
     def validate(self, value: t.Any):
-        for _ind, (_validator, _item) in enumerate(
-            zip(self.items_validators, value)
-        ):
+        for _ind, (_validator, _item) in enumerate(zip(self.items_validators, value)):
             try:
                 _validator(_item)
             except ValueError as err:
@@ -157,15 +155,11 @@ class MapItemsValidator(BaseValueValidator[t.Any]):
             try:
                 self.key_validator(_key)
             except ValueError as err:
-                raise ValueError(
-                    self.ERR_MAP_KEY, self, _key, _key, err
-                ) from err
+                raise ValueError(self.ERR_MAP_KEY, self, _key, _key, err) from err
             try:
                 self.value_validator(_value)
             except ValueError as err:
-                raise ValueError(
-                    self.ERR_CODE, self, _value, _key, err
-                ) from err
+                raise ValueError(self.ERR_CODE, self, _value, _key, err) from err
 
     def accept(
         self, visitor: "ErrorVisitor[ResultType]", err: ValueError
@@ -255,9 +249,7 @@ class DictValueValidator(BaseValueValidator[t.Any]):
             try:
                 _validator(_key_value)
             except ValueError as err:
-                raise ValueError(
-                    self.ERR_CODE, self, _key_value, _key, err
-                ) from err
+                raise ValueError(self.ERR_CODE, self, _key_value, _key, err) from err
 
     def describe(self, err: ValueError) -> str:
         return "Key is missing"

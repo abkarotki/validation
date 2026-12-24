@@ -166,9 +166,7 @@ class TestBaseValidator(TestCase):
             v(True)
 
         self.assertIs(type(err_cm.exception), ValueError)
-        self.assertEqual(
-            err_cm.exception.args, ("TST_INVALID", v, True, "detail")
-        )
+        self.assertEqual(err_cm.exception.args, ("TST_INVALID", v, True, "detail"))
 
     def test_inverted_validator(self):
         v = TstValidValidator()
@@ -202,9 +200,7 @@ class TestBaseValidator(TestCase):
         v = v1 & v2
         with self.assertRaises(ValueError) as err_cm:
             v(True)
-        self.assertEqual(
-            err_cm.exception.args, ("TST_INVALID", v2, True, "detail")
-        )
+        self.assertEqual(err_cm.exception.args, ("TST_INVALID", v2, True, "detail"))
 
     def test_conjoin_invalid_valid_fails_with_the_error_of_the_first(self):
         v1 = TstInvalidValidator()
@@ -422,9 +418,7 @@ class NodesTestCase(TestCase):
         for name in ("AllOfValidator", "AnyOfValidator", "NotValidator"):
             with self.subTest(name=name):
                 self.assertIs(getattr(validation, name), getattr(base, name))
-                self.assertTrue(
-                    issubclass(getattr(validation, name), BaseValidator)
-                )
+                self.assertTrue(issubclass(getattr(validation, name), BaseValidator))
 
     def test_the_n_ary_conjunction_runs_the_members_in_order(self):
         calls: list[str] = []
@@ -802,9 +796,7 @@ class NamedTestCase(TestCase):
 
         self.assertEqual(violation.code, "ANY_OF")
         self.assertEqual(violation.rule, "size_or_parity")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["even", "big"]
-        )
+        self.assertEqual([a.rule for a in violation.alternatives], ["even", "big"])
 
     def test_an_unnamed_disjunction_is_any_of(self):
         violation = violation_of(EvenValidator() | BigValidator(), 3)
@@ -818,9 +810,7 @@ class NamedTestCase(TestCase):
 
         self.assertEqual(violation.code, "ANY_OF")
         self.assertEqual(violation.rule, "any_of")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["login", "big"]
-        )
+        self.assertEqual([a.rule for a in violation.alternatives], ["login", "big"])
 
     def test_a_named_conjunction_in_a_disjunction_reports_its_members(self):
         named = (TypesValidator(int) & SizeValidator(1)).named("login")
@@ -829,9 +819,7 @@ class NamedTestCase(TestCase):
         violation = violation_of(v, 5.5)
 
         self.assertEqual(violation.rule, "any_of")
-        self.assertEqual(
-            [a.rule for a in violation.alternatives], ["type", "type"]
-        )
+        self.assertEqual([a.rule for a in violation.alternatives], ["type", "type"])
 
     def test_a_conjunction_has_no_violations_of_its_own(self):
         v = (TypesValidator(str) & SizeValidator(1)).named("login")

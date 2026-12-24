@@ -46,27 +46,19 @@ class ErrorVisitor(t.Generic[ResultType]):
                 return owner.accept(self, err)
         return self.visit_foreign(source, err, value)
 
-    def visit_leaf(
-        self, validator: BaseValidator, err: ValueError
-    ) -> ResultType:
+    def visit_leaf(self, validator: BaseValidator, err: ValueError) -> ResultType:
         """The own check of a validator failed."""
         raise NotImplementedError(f"{self.__class__}.visit_leaf")
 
-    def visit_custom(
-        self, validator: BaseValidator, err: ValueError
-    ) -> ResultType:
+    def visit_custom(self, validator: BaseValidator, err: ValueError) -> ResultType:
         """A custom structural validator failed; by default a leaf."""
         return self.visit_leaf(validator, err)
 
-    def visit_not(
-        self, validator: "NotValidator", err: ValueError
-    ) -> ResultType:
+    def visit_not(self, validator: "NotValidator", err: ValueError) -> ResultType:
         """An inverted validator passed."""
         raise NotImplementedError(f"{self.__class__}.visit_not")
 
-    def visit_any_of(
-        self, validator: "AnyOfValidator", err: ValueError
-    ) -> ResultType:
+    def visit_any_of(self, validator: "AnyOfValidator", err: ValueError) -> ResultType:
         """All the alternatives of a disjunction failed.
 
         The errors of the alternatives are `err.args[3:]`, in the order of
@@ -86,9 +78,7 @@ class ErrorVisitor(t.Generic[ResultType]):
         """An item of a list or a set failed."""
         raise NotImplementedError(f"{self.__class__}.visit_collection")
 
-    def visit_map(
-        self, validator: "MapItemsValidator", err: ValueError
-    ) -> ResultType:
+    def visit_map(self, validator: "MapItemsValidator", err: ValueError) -> ResultType:
         """A key or a value of a map failed."""
         raise NotImplementedError(f"{self.__class__}.visit_map")
 
@@ -98,9 +88,7 @@ class ErrorVisitor(t.Generic[ResultType]):
         """A value of a dict failed, or a key is missing."""
         raise NotImplementedError(f"{self.__class__}.visit_dict")
 
-    def visit_foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> ResultType:
+    def visit_foreign(self, source: t.Any, err: ValueError, value: t.Any) -> ResultType:
         """An error of another shape: a plain function, a custom exception.
 
         `source` is what ran (a validator or a function, the nearest known

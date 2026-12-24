@@ -37,9 +37,7 @@ class ReportBuilder(ErrorVisitor[ResultType]):
         """The own check of a validator failed."""
         raise NotImplementedError(f"{self.__class__}.leaf")
 
-    def inverted(
-        self, validator: "NotValidator", err: ValueError
-    ) -> ResultType:
+    def inverted(self, validator: "NotValidator", err: ValueError) -> ResultType:
         """An inverted validator passed."""
         raise NotImplementedError(f"{self.__class__}.inverted")
 
@@ -60,25 +58,17 @@ class ReportBuilder(ErrorVisitor[ResultType]):
         """The key of an item of a map failed."""
         raise NotImplementedError(f"{self.__class__}.map_key")
 
-    def foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> ResultType:
+    def foreign(self, source: t.Any, err: ValueError, value: t.Any) -> ResultType:
         """An error of another shape: a plain function, a custom exception."""
         raise NotImplementedError(f"{self.__class__}.foreign")
 
-    def visit_leaf(
-        self, validator: "BaseValidator", err: ValueError
-    ) -> ResultType:
+    def visit_leaf(self, validator: "BaseValidator", err: ValueError) -> ResultType:
         return self.leaf(validator, err)
 
-    def visit_not(
-        self, validator: "NotValidator", err: ValueError
-    ) -> ResultType:
+    def visit_not(self, validator: "NotValidator", err: ValueError) -> ResultType:
         return self.inverted(validator, err)
 
-    def visit_any_of(
-        self, validator: "AnyOfValidator", err: ValueError
-    ) -> ResultType:
+    def visit_any_of(self, validator: "AnyOfValidator", err: ValueError) -> ResultType:
         value = err.args[2]
         return self.any_of(
             validator,
@@ -102,9 +92,7 @@ class ReportBuilder(ErrorVisitor[ResultType]):
         _, _, item, ind, inner = err.args
         return self.item(ind, self.visit(inner, validator.validator, item))
 
-    def visit_map(
-        self, validator: "MapItemsValidator", err: ValueError
-    ) -> ResultType:
+    def visit_map(self, validator: "MapItemsValidator", err: ValueError) -> ResultType:
         code, _, item, key, inner = err.args
         if code == validator.ERR_MAP_KEY:
             source = validator.key_validator
@@ -121,7 +109,5 @@ class ReportBuilder(ErrorVisitor[ResultType]):
         source = validator.items_validators[key]
         return self.item(key, self.visit(inner, source, item))
 
-    def visit_foreign(
-        self, source: t.Any, err: ValueError, value: t.Any
-    ) -> ResultType:
+    def visit_foreign(self, source: t.Any, err: ValueError, value: t.Any) -> ResultType:
         return self.foreign(source, err, value)

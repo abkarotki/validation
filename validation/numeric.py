@@ -8,14 +8,10 @@ if t.TYPE_CHECKING:
     from decimal import Decimal  # noqa: F401
 
 
-NumericTypeVar = t.TypeVar(
-    "NumericTypeVar", bound=t.Union[int, float, "Decimal"]
-)
+NumericTypeVar = t.TypeVar("NumericTypeVar", bound=t.Union[int, float, "Decimal"])
 
 
-class NumericValidator(
-    BaseValueValidator[NumericTypeVar], t.Generic[NumericTypeVar]
-):
+class NumericValidator(BaseValueValidator[NumericTypeVar], t.Generic[NumericTypeVar]):
     ERR_CODE = "RANGE"
 
     def __init__(

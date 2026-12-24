@@ -98,9 +98,7 @@ class PresetsTestCase(TestCase):
                     v(invalid)
                 err = err_cm.exception
                 self.assertEqual(err.args[0], "ANY_OF")
-                self.assertEqual(
-                    [e.args[0] for e in err.args[3:]], ["TYPE", "NONE"]
-                )
+                self.assertEqual([e.args[0] for e in err.args[3:]], ["TYPE", "NONE"])
 
     def test_an_inverted_opt_preset_rejects_none_and_its_type(self):
         for name, valid, invalid in TYPE_PRESETS:
