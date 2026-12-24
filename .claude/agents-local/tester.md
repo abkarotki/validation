@@ -1,9 +1,12 @@
-Read the base rules first: `~/.claude/templates/python/agents-local/tester.md`; the rules below are of this project only and refine or override them.
+# Rules of validation for the tester
+
+Adds to the agent `tester` of claude-kit (`~/.claude/agents/tester.md`),
+which reads this file; how Python tests are written comes with the brief
+(`~/.claude/standards/`).
 
 - Only `tests/` is yours; `performance_testing/` (comparison with
   third-party libraries, not part of the checks) is not.
-- One test file a module: `validation/<module>.py` is
-  `tests/test_<module>.py`; a module of `validation/contrib/<package>/` is
+- A module of `validation/contrib/<package>/` is tested in
   `tests/contrib/<package>/test_<module>.py`.
 - A validator reports failure by raising; the test checks the exception
   type and that a valid value passes with no exception.

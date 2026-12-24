@@ -54,11 +54,14 @@ make perf         # performance comparison with third-party libraries
 
 One test: `uv run python -m unittest tests.test_base`.
 
-## Flows and agents (claude-kit >= 0.2.0)
+## Flows and agents (claude-kit >= 0.3.0)
 
 Changes follow the flows of `~/.claude/flows/README.md` with the agents
-`tester`, `coder`, `reviewer`, `servicer`; their rules for this repository
-are in `.claude/agents-local/`. Of this repository:
+`tester`, `coder`, `reviewer`, `servicer`. What a slice is written in comes
+with its brief, the keys of `~/.claude/standards/` (here `python`, and
+those of the other files it touches: `yaml`, `make`, `changelog`, ...); the
+rules of this repository for an agent, beyond them, are in
+`.claude/agents-local/<agent>.md`. Of this repository:
 
 - One area, the root: every brief and every call of an agent says
   `Area: .`.
@@ -71,12 +74,10 @@ are in `.claude/agents-local/`. Of this repository:
 - Never commit, amend, push, open a pull request or tag on your own
   initiative: show the summary and the proposed message and wait for the
   approval of that commit. The user merges pull requests.
-- Commits and pull requests: a short title of what was done, a blank line,
-  then a body of a few sentences saying what was done, never empty (a
-  squashed pull request takes it as its message); lines within 72 columns;
-  no rationale.
-- Every pull request carries a fragment in `changelog.d/` (an empty
-  `+<slug>.misc.md` for an internal change).
+- Commits and pull requests: `~/.claude/standards/git.md`.
+- Every pull request carries a fragment in `changelog.d/`
+  (`~/.claude/standards/changelog-entries.md`; an empty `+<slug>.misc.md` for
+  an internal change).
 - The routine goes by the targets of the section "Routine" of the Makefile
   (`scripts/`): `make pr`, `make ci`, `make merged`, `make release`,
   `make tag`. A tag publishes: only on the user's approval. The agent never
